@@ -15,13 +15,18 @@ import {
 import { Reveal } from "@/components/marketing/reveal"
 import { TiltCard } from "@/components/marketing/tilt-card"
 import { DepthField } from "@/components/marketing/depth-field"
+import { cardTrialOn } from "@/lib/card-trial"
 
 // Title carries no product suffix — the root layout's template appends it.
-export const metadata = {
-  title: "Pricing",
-  description:
-    "See who near you has been asking for your trade in the last 90 days — free, no card, no account to connect. Then try the whole app free for 7 days with no card, and $49 a week or $149 a month after that. Less than one shared lead from Angi or HomeStars.",
-  alternates: { canonical: "/pricing" },
+export async function generateMetadata() {
+  const trial = cardTrialOn()
+    ? "Then try the whole app free for 7 days (card required, cancel before day 8 and pay nothing)"
+    : "Then try the whole app free for 7 days with no card"
+  return {
+    title: "Pricing",
+    description: `See who near you has been asking for your trade in the last 90 days — free, no card, no account to connect. ${trial}, and $49 a week or $149 a month after that. Less than one shared lead from Angi or HomeStars.`,
+    alternates: { canonical: "/pricing" },
+  }
 }
 
 /**
@@ -66,7 +71,8 @@ const SIGNUP_LINK = "/signup"
  * for free, before anyone is asked for anything. Everything about the ordering
  * here follows from that: value first, card second.
  */
-const TIERS = [
+function tiers(cardTrial: boolean) {
+  return [
   {
     name: "Free scan",
     price: "$0",
@@ -77,6 +83,7 @@ const TIERS = [
     // pointing it at a sign-in wall breaks that in one click.
     href: "/scan",
     variant: "outline" as const,
+    renewal: null,
     features: [
       "Every request for your trade near you from the last 90 days",
       "Scored, so the ones worth calling first are at the top",
@@ -89,12 +96,15 @@ const TIERS = [
     price: "$49",
     period: "/week",
     tagline: "Less than one shared lead from Angi or HomeStars.",
-    cta: "Try 7 days free",
-    href: SIGNUP_LINK,
+    cta: cardTrial ? "Start 7-day free trial" : "Try 7 days free",
+    href: cardTrial ? "/api/checkout?plan=weekly" : SIGNUP_LINK,
     variant: "outline" as const,
+    renewal: cardTrial
+      ? "Card required. Free for 7 days, then $49 a week, charged automatically until you cancel. Cancel in Billing before day 8 and you pay nothing."
+      : null,
     features: [
       "New matches every day, emailed each morning",
-      "7 days free, no card — then $49 a week, cancel any time",
+      cardTrial ? "7 days free, then $49 a week — cancel any time" : "7 days free, no card — then $49 a week, cancel any time",
       "Connect Facebook, LinkedIn, Nextdoor or X for several times the volume",
       "AI-drafted first messages",
     ],
@@ -104,10 +114,13 @@ const TIERS = [
     price: "$149",
     period: "/month",
     tagline: "About two shared leads — except these are yours alone.",
-    cta: "Try 7 days free",
-    href: SIGNUP_LINK,
+    cta: cardTrial ? "Start 7-day free trial" : "Try 7 days free",
+    href: cardTrial ? "/api/checkout?plan=monthly" : SIGNUP_LINK,
     variant: "brand" as const,
     highlighted: true,
+    renewal: cardTrial
+      ? "Card required. Free for 7 days, then $149 a month, charged automatically until you cancel. Cancel in Billing before day 8 and you pay nothing."
+      : null,
     features: [
       "Everything in Weekly, and $47 a month cheaper",
       "Unlimited agents — more trades, more cities",
@@ -115,7 +128,8 @@ const TIERS = [
       "Priority setup help",
     ],
   },
-]
+  ]
+}
 
 export default async function PricingPage() {
   // Someone signed in has already been through this funnel. Their plan,
@@ -126,6 +140,7 @@ export default async function PricingPage() {
     data: { user },
   } = await supabase.auth.getUser()
   if (user) redirect("/billing")
+  const TIERS = tiers(cardTrialOn())
 
   return (
     <div className="min-h-screen overflow-x-hidden bg-background">
@@ -227,15 +242,17 @@ export default async function PricingPage() {
                       ))}
                     </ul>
                   </CardContent>
-                  <CardFooter className="!border-t-0 !bg-transparent pt-0">
+                  <CardFooter className="!border-t-0 !bg-transparent flex-col items-stretch gap-2 pt-0">
                     <Button
                       variant={tier.variant}
                       className="mk-lift w-full"
                       nativeButton={false}
-                      render={<Link href={tier.href} />}
+                      render={<Link href={tier.href} prefetch={false} />}
                     >
                       {tier.cta}
                     </Button>
+                    {/* Price, renewal and how to cancel, right beside the button. */}
+                    {tier.renewal && <p className="text-xs text-muted-foreground">{tier.renewal}</p>}
                   </CardFooter>
                 </Card>
               </TiltCard>

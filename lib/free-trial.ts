@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { cardRequiredFor } from "@/lib/card-trial";
 
 /**
  * The no-card free trial: seven days of the full product from the moment an
@@ -43,9 +44,16 @@ export interface FreeTrial {
   /** Whole days left, never negative. Null when it has not started yet. */
   daysLeft: number | null;
   ended: boolean;
+  /**
+   * This account started after the card trial was switched on
+   * (lib/card-trial.ts): it has no no-card week, and its trial begins when it
+   * adds a card in Stripe Checkout. Reported as `ended` so everything that
+   * pauses the AI after a no-card trial pauses it here too.
+   */
+  cardRequired: boolean;
 }
 
-const NOT_STARTED: FreeTrial = { endsAt: null, daysLeft: null, ended: false };
+const NOT_STARTED: FreeTrial = { endsAt: null, daysLeft: null, ended: false, cardRequired: false };
 
 export async function getFreeTrial(supabase: SupabaseClient, userId: string): Promise<FreeTrial> {
   try {
@@ -63,6 +71,10 @@ export async function getFreeTrial(supabase: SupabaseClient, userId: string): Pr
     const granted = new Date(data.created_at as string);
     if (Number.isNaN(granted.getTime())) return NOT_STARTED;
 
+    if (cardRequiredFor(granted)) {
+      return { endsAt: granted, daysLeft: 0, ended: true, cardRequired: true };
+    }
+
     const start = granted < FREE_TRIAL_LAUNCH ? FREE_TRIAL_LAUNCH : granted;
     const endsAt = new Date(start.getTime() + FREE_TRIAL_DAYS * DAY_MS);
     const msLeft = endsAt.getTime() - Date.now();
@@ -70,6 +82,7 @@ export async function getFreeTrial(supabase: SupabaseClient, userId: string): Pr
       endsAt,
       daysLeft: Math.max(0, Math.ceil(msLeft / DAY_MS)),
       ended: msLeft <= 0,
+      cardRequired: false,
     };
   } catch {
     return NOT_STARTED;

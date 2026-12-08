@@ -47,6 +47,16 @@ import {
   matchAreaPosts,
   type Candidate,
 } from "../lib/lead-matcher";
+import {
+  cardRequiredFrom,
+  cardRequiredFor,
+  trialOffer,
+  firstChargeDate,
+  renewalSentence,
+  subscriptionCheckoutParams,
+} from "../lib/card-trial";
+import { emailHadSubscription, setCancelAtPeriodEnd, createCheckoutSession, readLiveSubscription } from "../lib/stripe";
+import { getFreeTrial } from "../lib/free-trial";
 
 let failures = 0;
 let checks = 0;
@@ -1004,6 +1014,100 @@ section("client group requests");
       check("collectors combine the env list and the page", merged.length === 2);
       const fallback = await collectorIds(db(null, { message: "missing table" }), ENV);
       check("without the table the env list still works", fallback.length === 1);
+    })()
+  );
+}
+
+// ── Card trial: the switch, one trial per customer, what Stripe receives ──
+{
+  console.log("\ncard trial");
+  const NOW = new Date("2026-12-10T12:00:00Z");
+  const ON = { STRIPE_SECRET_KEY: "sk_test_fake", TRIAL_CARD_REQUIRED_FROM: "2026-12-10T00:00:00Z" };
+  check("switch off when unset", cardRequiredFrom({ STRIPE_SECRET_KEY: "sk_test_fake" }, NOW) === null);
+  check("switch off without a Stripe key, so sign-ups are never locked out", cardRequiredFrom({ TRIAL_CARD_REQUIRED_FROM: ON.TRIAL_CARD_REQUIRED_FROM }, NOW) === null);
+  check("switch off while its date is still ahead", cardRequiredFrom({ ...ON, TRIAL_CARD_REQUIRED_FROM: "2026-12-11" }, NOW) === null);
+  check("switch off on a date that doesn't parse", cardRequiredFrom({ ...ON, TRIAL_CARD_REQUIRED_FROM: "tomorrow" }, NOW) === null);
+  check("switch on with a key and a past date", cardRequiredFrom(ON, NOW)?.toISOString() === "2026-12-10T00:00:00.000Z");
+  check("an account from before the switch keeps the no-card trial", !cardRequiredFor(new Date("2026-12-01"), ON, NOW));
+  check("an account from after the switch needs a card", cardRequiredFor(new Date("2026-12-10T06:00:00Z"), ON, NOW));
+  check("an account not seen yet is a new one", cardRequiredFor(null, ON, NOW));
+  check("nobody needs a card with the switch off", !cardRequiredFor(null, {}, NOW));
+
+  const days = (n: number) => new Date(NOW.getTime() + n * 86_400_000);
+  check("a new card-trial account gets 7 days", JSON.stringify(trialOffer({ hadSubscription: false, cardRequired: true, noCardTrial: null, now: NOW })) === '{"kind":"days","days":7}');
+  check("anyone who had a subscription gets no second trial", trialOffer({ hadSubscription: true, cardRequired: true, noCardTrial: null, now: NOW }).kind === "none");
+  const mid = trialOffer({ hadSubscription: false, cardRequired: false, noCardTrial: { endsAt: days(5) }, now: NOW });
+  check("mid no-card trial: keeps its days, no second week", mid.kind === "until" && mid.end.getTime() === days(5).getTime());
+  check("no-card trial nearly over (<48h): charged now", trialOffer({ hadSubscription: false, cardRequired: false, noCardTrial: { endsAt: days(1) }, now: NOW }).kind === "none");
+  check("no-card trial over: charged now", trialOffer({ hadSubscription: false, cardRequired: false, noCardTrial: { endsAt: days(-3) }, now: NOW }).kind === "none");
+  check("first charge is day 8 of a 7-day trial", firstChargeDate({ kind: "days", days: 7 }, NOW).getTime() === days(7).getTime());
+
+  const fmt = (d: Date) => d.toISOString().slice(0, 10);
+  const sentence = renewalSentence("weekly", { kind: "days", days: 7 }, fmt, NOW);
+  check("renewal sentence has price, first charge date and how to cancel", sentence.includes("$49 a week") && sentence.includes("2026-12-17") && sentence.includes("Cancel before 2026-12-17"), sentence);
+  check("no-trial sentence says it's charged today", renewalSentence("monthly", { kind: "none" }, fmt, NOW).startsWith("You'll be charged $149 today"));
+
+  const base = { userId: "u1", email: "a@example.com", customerId: null, siteUrl: "https://app.test", submitMessage: "msg" };
+  const p = subscriptionCheckoutParams({ ...base, plan: "weekly", offer: { kind: "days", days: 7 } });
+  check("checkout is a subscription that always collects the card", p.get("mode") === "subscription" && p.get("payment_method_collection") === "always");
+  check("checkout carries the 7-day trial and cancels if the card goes missing", p.get("subscription_data[trial_period_days]") === "7" && p.get("subscription_data[trial_settings][end_behavior][missing_payment_method]") === "cancel");
+  check("checkout links the account and bills $49 CAD weekly", p.get("client_reference_id") === "u1" && p.get("line_items[0][price_data][unit_amount]") === "4900" && p.get("line_items[0][price_data][currency]") === "cad" && p.get("line_items[0][price_data][recurring][interval]") === "week");
+  check("checkout prefills the email for a new customer", p.get("customer_email") === "a@example.com" && !p.has("customer"));
+  const returning = subscriptionCheckoutParams({ ...base, customerId: "cus_1", plan: "monthly", offer: { kind: "none" }, priceId: "price_m" });
+  check("a returning customer keeps their Stripe record and gets no trial", returning.get("customer") === "cus_1" && !returning.has("customer_email") && !returning.has("subscription_data[trial_period_days]") && !returning.has("subscription_data[trial_end]"));
+  check("a Stripe price id replaces the inline price", returning.get("line_items[0][price]") === "price_m" && !returning.has("line_items[0][price_data][unit_amount]"));
+  const until = subscriptionCheckoutParams({ ...base, plan: "weekly", offer: { kind: "until", end: days(5) } });
+  check("the rest of a no-card trial becomes trial_end", until.get("subscription_data[trial_end]") === String(Math.floor(days(5).getTime() / 1000)));
+
+  check("a scheduled cancel reads as cancelled", readLiveSubscription({ status: "trialing", cancel_at_period_end: true, trial_end: 1 }).cancelAtPeriodEnd);
+
+  asyncChecks.push(
+    (async () => {
+      // A fake Stripe: records every request, answers from a table.
+      const seen: Array<{ url: string; method: string; body: string }> = [];
+      const fakeStripe = (answers: Record<string, unknown>, status = 200) => ({
+        key: "sk_test_fake",
+        fetchImpl: async (url: string, init?: RequestInit) => {
+          seen.push({ url, method: init?.method ?? "GET", body: String(init?.body ?? "") });
+          const hit = Object.keys(answers).find((k) => url.includes(k));
+          return new Response(JSON.stringify(hit ? answers[hit] : { data: [] }), { status });
+        },
+      });
+      check(
+        "an email Stripe has billed before is spotted",
+        await emailHadSubscription("x@example.com", fakeStripe({ "/customers?": { data: [{ id: "cus_9" }] }, "/subscriptions?": { data: [{ id: "sub_1" }] } }))
+      );
+      check("a new email is not", !(await emailHadSubscription("y@example.com", fakeStripe({ "/customers?": { data: [] } }))));
+      check("a Stripe error never takes a promised trial away", !(await emailHadSubscription("z@example.com", fakeStripe({}, 500))));
+      seen.length = 0;
+      const live = await setCancelAtPeriodEnd("sub_1", true, fakeStripe({ "/subscriptions/sub_1": { status: "trialing", cancel_at_period_end: true, trial_end: 1_800_000_000 } }));
+      check("cancel asks Stripe to stop at the period end", seen[0]?.method === "POST" && seen[0].url.endsWith("/subscriptions/sub_1") && seen[0].body === "cancel_at_period_end=true");
+      check("cancel reports the trial end back", !!live?.cancelAtPeriodEnd && live.trialEnd?.getTime() === 1_800_000_000_000);
+      check("no key, no call", (await setCancelAtPeriodEnd("sub_1", true, { key: "" })) === null);
+      check("checkout returns Stripe's URL", (await createCheckoutSession(new URLSearchParams(), "k", fakeStripe({ "/checkout/sessions": { url: "https://checkout.stripe.test/s" } }))) === "https://checkout.stripe.test/s");
+      check("a refused checkout returns null, not a crash", (await createCheckoutSession(new URLSearchParams(), "k", fakeStripe({ "/checkout/sessions": { error: { message: "bad" } } }, 400))) === null);
+
+      // getFreeTrial with the switch on, against a fake database.
+      const grantDb = (createdAt: string) => {
+        const chain: Record<string, unknown> = {};
+        for (const m of ["select", "eq", "order", "limit"]) chain[m] = () => chain;
+        chain.maybeSingle = async () => ({ data: { created_at: createdAt }, error: null });
+        return { from: () => chain } as never;
+      };
+      const saved = { key: process.env.STRIPE_SECRET_KEY, from: process.env.TRIAL_CARD_REQUIRED_FROM };
+      process.env.STRIPE_SECRET_KEY = "sk_test_fake";
+      process.env.TRIAL_CARD_REQUIRED_FROM = new Date(Date.now() - 86_400_000).toISOString();
+      try {
+        const fresh = await getFreeTrial(grantDb(new Date().toISOString()), "u");
+        check("a new account under the switch has no no-card week", fresh.cardRequired && fresh.ended);
+        const old = await getFreeTrial(grantDb(new Date(Date.now() - 3 * 86_400_000).toISOString()), "u");
+        check("an older account keeps its no-card week", !old.cardRequired && !old.ended && old.daysLeft === 4);
+      } finally {
+        if (saved.key === undefined) delete process.env.STRIPE_SECRET_KEY;
+        else process.env.STRIPE_SECRET_KEY = saved.key;
+        if (saved.from === undefined) delete process.env.TRIAL_CARD_REQUIRED_FROM;
+        else process.env.TRIAL_CARD_REQUIRED_FROM = saved.from;
+      }
     })()
   );
 }

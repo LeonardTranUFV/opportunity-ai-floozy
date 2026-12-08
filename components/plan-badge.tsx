@@ -37,7 +37,7 @@ export function PlanBadge({
   plan: string | null
   daysLeft: number | null
   /** The no-card free trial, when it applies (see lib/free-trial.ts). */
-  freeTrial: { daysLeft: number; ended: boolean } | null
+  freeTrial: { daysLeft: number; ended: boolean; cardRequired?: boolean } | null
 }) {
   const base =
     "inline-flex h-8 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium transition-colors"
@@ -45,6 +45,27 @@ export function PlanBadge({
   // Free, on the no-card trial: the days left, linked to billing so adding a
   // card is one click away. Amber on the last day and once it has ended —
   // that is the moment the AI stops, and it should not come as a surprise.
+  // A new account on the card trial: nothing runs until the card is added, so
+  // this is the one thing to do, and it says what it costs (nothing yet).
+  if (state === "free" && freeTrial?.cardRequired) {
+    return (
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <Link
+              href="/billing"
+              className={cn(base, "border-brand/30 bg-brand/10 text-brand hover:bg-brand/15 dark:border-brand/40")}
+            />
+          }
+        >
+          <Sparkles className="h-3.5 w-3.5" />
+          Start free trial
+        </TooltipTrigger>
+        <TooltipContent>7 days free with a card. Cancel before day 8 and you pay nothing.</TooltipContent>
+      </Tooltip>
+    )
+  }
+
   if (state === "free" && freeTrial) {
     const urgent = freeTrial.ended || freeTrial.daysLeft <= 1
     const label = freeTrial.ended
@@ -128,7 +149,7 @@ export function PlanBadge({
         </TooltipTrigger>
         <TooltipContent>
           {plan ? `Your ${plan} plan starts billing when the trial ends.` : "Billing starts when the trial ends."}{" "}
-          Cancel any time from the email Stripe sent you.
+          Cancel any time from Billing.
         </TooltipContent>
       </Tooltip>
     )

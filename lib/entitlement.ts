@@ -221,7 +221,7 @@ export interface SubscriptionSummary {
    * The no-card free trial, for an account that is not paying. Null when it
    * does not apply: paying, admin / pool access, or not started yet.
    */
-  freeTrial: { endsAt: Date; daysLeft: number; ended: boolean } | null;
+  freeTrial: { endsAt: Date; daysLeft: number; ended: boolean; cardRequired: boolean } | null;
 }
 
 /**
@@ -246,7 +246,10 @@ export async function getSubscriptionSummary(
     if (!trial.endsAt || trial.daysLeft === null) return free;
     // Bought a pack: still spending on their own credits, so "trial ended" would be wrong.
     if (trial.ended && (await hasBoughtCredits(supabase, userId))) return free;
-    return { ...free, freeTrial: { endsAt: trial.endsAt, daysLeft: trial.daysLeft, ended: trial.ended } };
+    return {
+      ...free,
+      freeTrial: { endsAt: trial.endsAt, daysLeft: trial.daysLeft, ended: trial.ended, cardRequired: trial.cardRequired },
+    };
   };
   try {
     const { data } = await supabase

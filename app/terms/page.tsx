@@ -9,7 +9,7 @@ export const metadata = {
 
 // Bumping this is not cosmetic — TERMS_VERSION in lib/consent.ts must match,
 // and a change here means existing users are asked to accept again.
-const LAST_UPDATED = "August 11, 2026"
+const LAST_UPDATED = "December 9, 2026"
 
 export default function TermsPage() {
   return (
@@ -113,15 +113,26 @@ export default function TermsPage() {
         <section className="mb-8">
           <h2 className="mb-2 text-lg font-semibold text-foreground">6. Subscriptions, Billing &amp; Credits</h2>
           <p className="mb-3">
-            Paid plans are billed monthly in advance. Each plan includes a monthly allowance of usage
-            credits, which are consumed by AI-driven actions (scanning posts, generating outreach drafts).
-            Unused credits roll over to the following month while your subscription remains active. If you
-            exhaust your credits, AI-driven actions pause until your next billing cycle or until you add
-            more credits.
+            Paid plans are billed in advance, every week or every month depending on the plan you choose,
+            at the price shown when you subscribe (in Canadian dollars). Each plan includes an allowance of
+            usage credits for each billing period, which are consumed by AI-driven actions (scanning posts,
+            generating outreach drafts). Unused credits roll over while your subscription remains active.
+            If you exhaust your credits, AI-driven actions pause until your next billing period or until
+            you add more credits.
           </p>
           <p className="mb-3">
-            You may cancel your subscription at any time; cancellation takes effect at the end of your
-            current billing period. Except where required by law, fees already paid are non-refundable.
+            <strong className="text-foreground">Free trials and automatic renewal.</strong> A free trial may
+            require a payment card. If it does, your card is not charged during the trial. When the trial
+            ends, your subscription starts automatically and your card is charged the plan price on that
+            day, and then again at the start of every billing period until you cancel. The date of the first
+            charge is shown before you confirm. Cancel at any time before the trial ends, from the Billing
+            page in the app, and you will not be charged. Free trials are limited to one per customer;
+            if you have had a trial or a subscription before, a new subscription is charged when it starts.
+          </p>
+          <p className="mb-3">
+            You may cancel your subscription at any time from the Billing page in the app; cancellation
+            takes effect at the end of your current billing period (or at the end of your trial), and you
+            will not be charged again. Except where required by law, fees already paid are non-refundable.
           </p>
           <p>We may change our pricing or credit costs going forward, with notice posted on this page or communicated directly to active subscribers before the change takes effect.</p>
         </section>

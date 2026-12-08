@@ -17,7 +17,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
  *   pool_opt_in             'true' | 'false' — separate, revocable, optional
  *   pool_consent_version    the TERMS_VERSION current when they opted in
  */
-export const TERMS_VERSION = "2026-08-11";
+export const TERMS_VERSION = "2026-12-09";
 
 export type ConsentState = {
   termsVersion: string | null;

@@ -17,7 +17,7 @@ import { Button } from "@/components/ui/button"
  * So the button appears the moment the provider is configured, and not a
  * deploy earlier. Turning it on is one environment variable.
  */
-export function GoogleButton({ label }: { label: string }) {
+export function GoogleButton({ label, next = "/" }: { label: string; next?: string }) {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -30,7 +30,7 @@ export function GoogleButton({ label }: { label: string }) {
     // `next` is read by /auth/callback, which is already a public path.
     const { error } = await supabase.auth.signInWithOAuth({
       provider: "google",
-      options: { redirectTo: `${window.location.origin}/auth/callback?next=/` },
+      options: { redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(next)}` },
     })
     // Success navigates away, so reaching here at all means it did not.
     if (error) {
