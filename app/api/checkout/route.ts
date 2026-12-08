@@ -2,42 +2,56 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { siteUrl } from "@/lib/site-url";
 import { isSwitchedInto } from "@/lib/account-switch-server";
+import { rateLimit, LIMITS } from "@/lib/rate-limit";
+import { getFreeTrial } from "@/lib/free-trial";
+import { formatDate } from "@/lib/format-date";
+import {
+  isPaidPlan,
+  renewalSentence,
+  stripeApiReady,
+  subscriptionCheckoutParams,
+  trialOffer,
+} from "@/lib/card-trial";
+import { createCheckoutSession, emailHadSubscription } from "@/lib/stripe";
 
 /**
- * The only way to reach Stripe checkout.
+ * The only way to reach Stripe checkout for a plan.
  *
  * Linking a payment to an account is the entire reason this route exists. A
  * bare payment link takes money and tells us nothing: Stripe records a
- * customer by email, the app records a user by id, and nothing joins them. So
- * a contractor could pay, be charged on day four, and still be sitting on a
- * free account — with no way for us to notice from inside the product.
+ * customer by email, the app records a user by id, and nothing joins them.
+ * Both paths below attach `client_reference_id` (the Supabase user id), which
+ * the webhook reads back to write the subscription row.
  *
- * Sending them through here instead attaches two things Stripe hands back on
- * the webhook:
+ * Two paths:
  *
- *   client_reference_id — the Supabase user id. The join key. Without it the
- *     webhook can only guess by email, which breaks the moment someone pays
- *     with a different address from the one they signed up with — and trades
- *     routinely have a personal email and a business one.
- *   prefilled_email — one less field to type on a phone, and it keeps the
- *     Stripe customer aligned with the account by default.
+ *   With STRIPE_SECRET_KEY — a Checkout Session built here, carrying the
+ *     7-day card trial from lib/card-trial.ts (or less, or none: one trial per
+ *     customer), the renewal sentence on Stripe's own button, and the
+ *     customer's existing Stripe id so a returning customer keeps one record.
  *
- * Anyone not signed in is sent to sign up first and returned here afterwards.
- * That ordering is deliberate: an account with no payment is recoverable, a
- * payment with no account is a support ticket and a refund.
+ *   Without it — the original payment links, unchanged, so a deployment
+ *     without the key still sells exactly as it did.
+ *
+ * Anyone not signed in is sent to sign up first and returned here afterwards:
+ * an account with no payment is recoverable, a payment with no account is a
+ * support ticket and a refund.
  */
 
-/** Live payment links. Both carry the 3-day trial; see app/pricing/page.tsx. */
-const PLANS: Record<string, string> = {
+/** Live payment links: the fallback when there is no secret key. */
+const PAYMENT_LINKS: Record<string, string> = {
   weekly: "https://buy.stripe.com/6oUbITfDv1Tr5eC2bM5wI0i",
   monthly: "https://buy.stripe.com/fZudR1gHzfKh0Ym4jU5wI0j",
 };
 
+/** Stripe statuses where a second checkout would mean a second subscription. */
+const LIVE_STATUSES = new Set(["trialing", "active", "past_due"]);
+
+export const dynamic = "force-dynamic";
+
 export async function GET(request: Request) {
   const plan = new URL(request.url).searchParams.get("plan") ?? "";
-  const target = PLANS[plan];
-
-  if (!target) {
+  if (!isPaidPlan(plan)) {
     return NextResponse.redirect(new URL("/pricing", siteUrl()));
   }
 
@@ -59,11 +73,50 @@ export async function GET(request: Request) {
     return NextResponse.redirect(new URL("/billing", siteUrl()));
   }
 
-  const checkout = new URL(target);
-  checkout.searchParams.set("client_reference_id", user.id);
-  if (user.email) checkout.searchParams.set("prefilled_email", user.email);
+  const billing = (query: string) => NextResponse.redirect(new URL(`/billing?${query}`, siteUrl()), 303);
 
-  // 303: this was a GET that results in going somewhere else, and 303 keeps
-  // browsers from re-issuing anything odd if the user navigates back.
-  return NextResponse.redirect(checkout, 303);
+  if (!stripeApiReady()) {
+    const checkout = new URL(PAYMENT_LINKS[plan]);
+    checkout.searchParams.set("client_reference_id", user.id);
+    if (user.email) checkout.searchParams.set("prefilled_email", user.email);
+    // 303: a GET that results in going somewhere else.
+    return NextResponse.redirect(checkout, 303);
+  }
+
+  const { data: existing } = await supabase
+    .from("subscriptions")
+    .select("status, stripe_customer_id, stripe_subscription_id")
+    .eq("user_id", user.id)
+    .maybeSingle();
+
+  // Already on a plan: a second checkout would bill them twice.
+  if (existing && LIVE_STATUSES.has(existing.status as string)) return billing("checkout=already");
+
+  const rl = await rateLimit(`plan-checkout:${user.id}`, LIMITS.strict.limit, LIMITS.strict.windowMs);
+  if (!rl.allowed) return billing("checkout=busy");
+
+  const trial = await getFreeTrial(supabase, user.id);
+  const hadSubscription =
+    !!existing?.stripe_subscription_id || (user.email ? await emailHadSubscription(user.email) : false);
+  const offer = trialOffer({
+    hadSubscription,
+    cardRequired: trial.cardRequired,
+    noCardTrial: trial.endsAt && !trial.cardRequired ? { endsAt: trial.endsAt } : null,
+  });
+
+  const priceId = plan === "weekly" ? process.env.STRIPE_PRICE_WEEKLY : process.env.STRIPE_PRICE_MONTHLY;
+  const params = subscriptionCheckoutParams({
+    plan,
+    userId: user.id,
+    email: user.email ?? null,
+    customerId: (existing?.stripe_customer_id as string | null) ?? null,
+    offer,
+    siteUrl: siteUrl(),
+    priceId: priceId?.trim() || null,
+    submitMessage: renewalSentence(plan, offer, formatDate),
+  });
+
+  const url = await createCheckoutSession(params, `plan:${user.id}:${plan}:${Math.floor(Date.now() / 60_000)}`);
+  if (!url) return billing("checkout=failed");
+  return NextResponse.redirect(url, 303);
 }

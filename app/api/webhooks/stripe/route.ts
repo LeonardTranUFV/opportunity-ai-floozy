@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import crypto from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { grantCredits } from "@/lib/credits";
+import { stripeApiBase } from "@/lib/stripe";
 
 /**
  * Stripe's side of the conversation: what the customer actually bought.
@@ -113,7 +114,7 @@ async function fetchSubscription(id: string): Promise<Record<string, unknown> | 
   const key = process.env.STRIPE_SECRET_KEY;
   if (!key) return null;
   try {
-    const res = await fetch(`https://api.stripe.com/v1/subscriptions/${encodeURIComponent(id)}`, {
+    const res = await fetch(`${stripeApiBase()}/subscriptions/${encodeURIComponent(id)}`, {
       headers: { Authorization: `Bearer ${key}` },
       signal: AbortSignal.timeout(8000),
     });

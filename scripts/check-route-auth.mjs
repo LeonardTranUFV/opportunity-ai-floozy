@@ -23,7 +23,8 @@ import { globSync } from "node:fs";
 
 const files = globSync("app/api/**/route.ts");
 const HANDLER = /export\s+async\s+function\s+(GET|POST|PUT|PATCH|DELETE)\s*\(/g;
-const GUARDS = ["auth.getUser()", "CRON_SECRET", "requireUser", "isAdmin("];
+// currentOperator() (lib/operator.ts) runs auth.getUser() and the admin check.
+const GUARDS = ["auth.getUser()", "CRON_SECRET", "requireUser", "isAdmin(", "currentOperator()"];
 
 /**
  * A handler may be deliberately public — the free scan has to answer someone

@@ -3,6 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { FREE_PLAN, getPlan } from "@/lib/entitlement";
 import { FREE_TRIAL_DAYS, TRIAL_GRANT_REASON, getFreeTrial, hasBoughtCredits } from "@/lib/free-trial";
 import { hasPoolAccess } from "@/lib/privileges";
+import { CARD_TRIAL_DAYS } from "@/lib/card-trial";
 
 /**
  * Every balance change goes through the service role, never the caller's own
@@ -79,24 +80,35 @@ export class InsufficientCreditsError extends Error {
  * to someone who has no billing cycle.
  */
 export class TrialEndedError extends InsufficientCreditsError {
-  constructor() {
-    super(`Your ${FREE_TRIAL_DAYS}-day free trial has ended — pick a plan to keep finding leads.`);
+  /** @param cardRequired a card-trial account that hasn't started its trial yet (lib/card-trial.ts) */
+  constructor(cardRequired = false) {
+    super(
+      cardRequired
+        ? `Start your ${CARD_TRIAL_DAYS}-day free trial on the Billing page to scan and draft replies. It needs a card; cancel before day ${CARD_TRIAL_DAYS + 1} and you pay nothing.`
+        : `Your ${FREE_TRIAL_DAYS}-day free trial has ended — pick a plan to keep finding leads.`
+    );
     this.name = "TrialEndedError";
   }
 }
 
 /**
- * True when the free trial has ended and nothing else lets this account keep
- * spending: no paid plan (trialing, active or past_due), no admin / pool
- * access, and no credit pack bought. Fails open like everything it calls.
+ * Why this account can't spend, or null when it can: "ended" once a no-card
+ * trial is over, "card" for a card-trial account that hasn't added its card.
+ * Nothing blocks a paid plan (trialing, active or past_due), admin / pool
+ * access, or a bought credit pack. Fails open like everything it calls.
  */
-export async function freeTrialBlocksSpending(supabase: SupabaseClient, userId: string): Promise<boolean> {
-  if ((await getPlan(supabase, userId)) !== FREE_PLAN) return false;
+async function trialBlock(supabase: SupabaseClient, userId: string): Promise<"ended" | "card" | null> {
+  if ((await getPlan(supabase, userId)) !== FREE_PLAN) return null;
   const trial = await getFreeTrial(supabase, userId);
-  if (!trial.ended) return false;
-  if (await hasPoolAccess(supabase, userId)) return false;
-  if (await hasBoughtCredits(supabase, userId)) return false;
-  return true;
+  if (!trial.ended) return null;
+  if (await hasPoolAccess(supabase, userId)) return null;
+  if (await hasBoughtCredits(supabase, userId)) return null;
+  return trial.cardRequired ? "card" : "ended";
+}
+
+/** True when the free trial does not (or no longer) let this account spend. */
+export async function freeTrialBlocksSpending(supabase: SupabaseClient, userId: string): Promise<boolean> {
+  return (await trialBlock(supabase, userId)) !== null;
 }
 
 /** The right "you can't do that" error for an account that can't spend. */
@@ -104,9 +116,8 @@ export async function outOfCreditsError(
   supabase: SupabaseClient,
   userId: string
 ): Promise<InsufficientCreditsError> {
-  return (await freeTrialBlocksSpending(supabase, userId))
-    ? new TrialEndedError()
-    : new InsufficientCreditsError();
+  const block = await trialBlock(supabase, userId);
+  return block ? new TrialEndedError(block === "card") : new InsufficientCreditsError();
 }
 
 // PostgREST error codes (NOT raw Postgres SQLSTATE codes — confirmed by
@@ -146,8 +157,9 @@ export async function spendCredits(
   metadata: Record<string, unknown> = {}
 ): Promise<number> {
   // Admin deductions are corrections, not the customer using the product.
-  if (!reason.startsWith("admin_") && (await freeTrialBlocksSpending(supabase, userId))) {
-    throw new TrialEndedError();
+  if (!reason.startsWith("admin_")) {
+    const block = await trialBlock(supabase, userId);
+    if (block) throw new TrialEndedError(block === "card");
   }
 
   const { data, error } = await creditWriter().rpc("adjust_credits", {

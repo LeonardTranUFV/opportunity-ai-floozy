@@ -55,6 +55,15 @@ export function AuthShell({
         {footer ? (
           <div className="max-w-sm text-sm text-muted-foreground">{footer}</div>
         ) : null}
+        <p className="mt-4 text-xs text-muted-foreground">
+          <Link href="/terms" className="underline decoration-dotted underline-offset-4 hover:text-foreground">
+            Terms
+          </Link>
+          {" · "}
+          <Link href="/privacy" className="underline decoration-dotted underline-offset-4 hover:text-foreground">
+            Privacy
+          </Link>
+        </p>
       </div>
     </div>
   )

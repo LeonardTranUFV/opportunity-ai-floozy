@@ -5,7 +5,9 @@ import { NextResponse, type NextRequest } from "next/server";
 // engine asks for before anything else. Without them here, a crawler requesting
 // robots.txt is redirected to /login and the site looks unindexable — the
 // sitemap never gets read and the disallow rules never apply.
-const CRAWLER_PATHS = ["/robots.txt", "/sitemap.xml"];
+// The share card (app/opengraph-image.tsx) is fetched by Facebook, iMessage
+// and LinkedIn, all signed out: redirected to /login it shows as no image.
+const CRAWLER_PATHS = ["/robots.txt", "/sitemap.xml", "/opengraph-image"];
 
 const PUBLIC_PATHS = [
   "/login",
