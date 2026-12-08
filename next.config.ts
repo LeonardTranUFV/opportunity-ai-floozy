@@ -149,6 +149,14 @@ const nextConfig: NextConfig = {
     ],
   },
 
+  // The dashboard lives at "/", but "/dashboard" is what people (and older
+  // links and emails) type. Signed in it used to answer "Page not found".
+  // Temporary (307) so the dashboard can move there later without browsers
+  // having cached a permanent answer.
+  async redirects() {
+    return [{ source: "/dashboard", destination: "/", permanent: false }];
+  },
+
   async headers() {
     return [
       {
