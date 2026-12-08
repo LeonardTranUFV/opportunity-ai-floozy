@@ -17,7 +17,18 @@ export interface StripeDeps {
   fetchImpl?: FetchLike;
 }
 
-const API = "https://api.stripe.com/v1";
+/**
+ * Stripe's API root. STRIPE_API_BASE points it at a fake Stripe for local
+ * click-throughs, and is honoured only for a localhost address: a typo'd or
+ * hostile value in a deployed environment must never receive the secret key.
+ */
+export function stripeApiBase(env: Record<string, string | undefined> = process.env): string {
+  const override = env.STRIPE_API_BASE?.trim();
+  if (override && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/.test(override)) {
+    return override.replace(/\/+$/, "");
+  }
+  return "https://api.stripe.com/v1";
+}
 
 async function call(
   method: "GET" | "POST",
@@ -33,7 +44,7 @@ async function call(
     const headers: Record<string, string> = { Authorization: `Bearer ${key}` };
     if (body) headers["Content-Type"] = "application/x-www-form-urlencoded";
     if (idempotencyKey) headers["Idempotency-Key"] = idempotencyKey;
-    const res = await doFetch(`${API}${path}`, {
+    const res = await doFetch(`${stripeApiBase()}${path}`, {
       method,
       headers,
       body: body ? body.toString() : undefined,

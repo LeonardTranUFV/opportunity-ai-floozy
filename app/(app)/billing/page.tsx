@@ -1,4 +1,3 @@
-import Link from "next/link"
 import { Check, Gem, Sparkles, Clock, TriangleAlert, Radar, PenLine, Wand2, Search } from "lucide-react"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
@@ -384,7 +383,10 @@ export default async function BillingPage(props: {
                           variant={"highlighted" in p && p.highlighted ? "brand" : "outline"}
                           className="w-full"
                           nativeButton={false}
-                          render={<Link href={p.href} prefetch={false} />}
+                          // A plain link, not next/link: the client router would
+                          // fetch this route handler and then navigate again,
+                          // opening two Checkout Sessions per click.
+                          render={<a href={p.href} />}
                         >
                           {ctaLabel(p.name)}
                         </Button>

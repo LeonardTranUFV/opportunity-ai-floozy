@@ -8,7 +8,7 @@ export const metadata = {
   alternates: { canonical: "/privacy" },
 }
 
-const LAST_UPDATED = "August 11, 2026"
+const LAST_UPDATED = "December 9, 2026"
 
 export default function PrivacyPage() {
   return (
@@ -91,7 +91,9 @@ export default function PrivacyPage() {
             <li><strong className="text-foreground">Google Gemini API</strong> — evaluates collected post text and generates outreach drafts.</li>
             <li><strong className="text-foreground">Supabase</strong> — hosts our database and handles authentication.</li>
             <li><strong className="text-foreground">Vercel</strong> — hosts the application.</li>
-            <li><strong className="text-foreground">Stripe</strong> — processes subscription payments.</li>
+            <li><strong className="text-foreground">Anthropic Claude API</strong> — evaluates collected post text and generates outreach drafts, alongside Gemini.</li>
+            <li><strong className="text-foreground">Stripe</strong> — processes subscription payments, including the card you add to start a free trial.</li>
+            <li><strong className="text-foreground">Meta (only if you allow it)</strong> — the Meta pixel measures which ads bring visitors to the site. See section 9.</li>
             <li><strong className="text-foreground">GoHighLevel (optional)</strong> — if you enable CRM dispatch in Settings, qualified lead details are sent to your connected GoHighLevel account.</li>
           </ul>
           <p className="mt-2">We do not sell your personal information to anyone.</p>
@@ -164,8 +166,10 @@ export default function PrivacyPage() {
         <section className="mb-8">
           <h2 className="mb-2 text-lg font-semibold text-foreground">9. Cookies</h2>
           <p>
-            We use essential cookies to keep you signed in. We do not use third-party advertising or
-            tracking cookies.
+            We use essential cookies to keep you signed in. We also use Meta&apos;s pixel to measure which
+            ads bring people to the site, but only if you allow it: it stays off, and no Meta script is
+            loaded, until you click &quot;Allow&quot; on the banner. If you click &quot;No thanks&quot;, it
+            stays off. To change your answer, clear this site&apos;s data in your browser and choose again.
           </p>
         </section>
 

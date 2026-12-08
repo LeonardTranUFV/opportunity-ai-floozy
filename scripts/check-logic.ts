@@ -55,8 +55,9 @@ import {
   renewalSentence,
   subscriptionCheckoutParams,
 } from "../lib/card-trial";
-import { emailHadSubscription, setCancelAtPeriodEnd, createCheckoutSession, readLiveSubscription } from "../lib/stripe";
+import { emailHadSubscription, setCancelAtPeriodEnd, createCheckoutSession, readLiveSubscription, stripeApiBase } from "../lib/stripe";
 import { getFreeTrial } from "../lib/free-trial";
+import { TrialEndedError } from "../lib/credits";
 
 let failures = 0;
 let checks = 0;
@@ -1059,6 +1060,9 @@ section("client group requests");
   const until = subscriptionCheckoutParams({ ...base, plan: "weekly", offer: { kind: "until", end: days(5) } });
   check("the rest of a no-card trial becomes trial_end", until.get("subscription_data[trial_end]") === String(Math.floor(days(5).getTime() / 1000)));
 
+  check("a local fake Stripe can be used for click-throughs", stripeApiBase({ STRIPE_API_BASE: "http://127.0.0.1:4242/v1/" }) === "http://127.0.0.1:4242/v1");
+  check("a non-local STRIPE_API_BASE is ignored, so the key never leaves for it", stripeApiBase({ STRIPE_API_BASE: "https://evil.example/v1" }) === "https://api.stripe.com/v1" && stripeApiBase({ STRIPE_API_BASE: "http://localhost.evil.example/v1" }) === "https://api.stripe.com/v1");
+  check("a card-trial account is told to start its trial, not that it ended", new TrialEndedError(true).message.startsWith("Start your 7-day free trial") && new TrialEndedError().message.includes("has ended"));
   check("a scheduled cancel reads as cancelled", readLiveSubscription({ status: "trialing", cancel_at_period_end: true, trial_end: 1 }).cancelAtPeriodEnd);
 
   asyncChecks.push(

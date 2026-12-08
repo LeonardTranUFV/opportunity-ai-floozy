@@ -60,7 +60,9 @@ export function ManageSubscription({
     <div className="flex flex-col gap-3">
       {cancelScheduled ? (
         <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm">
-          Cancelled. You keep access until{until.replace(/^ on /, " ")} and won&apos;t be charged again.
+          {trialing
+            ? `Cancelled. Your trial runs until${until.replace(/^ on /, " ")} and your card won't be charged.`
+            : `Cancelled. You keep access until${until.replace(/^ on /, " ")} and won't be charged again.`}
         </div>
       ) : null}
 

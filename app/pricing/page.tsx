@@ -247,7 +247,9 @@ export default async function PricingPage() {
                       variant={tier.variant}
                       className="mk-lift w-full"
                       nativeButton={false}
-                      render={<Link href={tier.href} prefetch={false} />}
+                      // Plain <a> for /api/checkout: next/link would fetch the
+                      // route handler and then navigate, opening two checkouts.
+                      render={tier.href.startsWith("/api/") ? <a href={tier.href} /> : <Link href={tier.href} />}
                     >
                       {tier.cta}
                     </Button>
