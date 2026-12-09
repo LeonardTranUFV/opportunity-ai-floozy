@@ -232,13 +232,21 @@ for (const [id, name, table] of [
   }
 }
 
+// ── 0026: the /start waitlist. ─────────────────────────────────────────────
+{
+  const exists = await tableExists("waitlist_signups");
+  if (exists === true) record("0026", "waitlist           ", "applied", "/start saves sign-ups");
+  else if (exists === false) record("0026", "waitlist           ", "missing", "/start still sends people to GoHighLevel, but nothing is kept in Supabase");
+  else record("0026", "waitlist           ", "unknown", "could not determine — unexpected response");
+}
+
 // ── The tables the scan reads must be closed to the browser ───────────────
 // Same property that was verified for browser_sessions. The scan is served by
 // the service role through /api/scan/preview; anon should never reach these
 // directly, or the paywall is decoration.
 if (anonKey) {
   console.log("\nanon (browser) access — these must all be refused:");
-  for (const table of ["public_leads", "subscriptions", "scan_requests", "company_profiles", "client_service_areas", "collector_runs", "lead_matches", "account_switches", "floozy_collectors"]) {
+  for (const table of ["public_leads", "subscriptions", "scan_requests", "company_profiles", "client_service_areas", "collector_runs", "lead_matches", "account_switches", "floozy_collectors", "waitlist_signups"]) {
     const { status, body } = await ask(table, "select=*&limit=1", anonKey);
     /**
      * The status alone does not answer this, and reading it that way made the
