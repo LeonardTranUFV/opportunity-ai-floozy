@@ -1,0 +1,14 @@
+Tool: Codex imagegen (Codex desktop CLI, Leo's ChatGPT plan, no extra cost)
+Date: 2026-12-10
+Made for: Opportunity AI home page, 'Built for people who are on a roof' strip. Illustration, not a customer.
+Original: assets/generated/oa-site-2026-12-10/plumber-sink.png (1536x1024), resized to 1200 px WebP q74 with PIL.
+
+Prompt:
+Candid photo of a plumber in her late 20s, East Asian Canadian, hair tied back with a few loose strands, grey hoodie under a dark canvas work vest, lying on her back half inside an open kitchen sink cabinet, tightening a P-trap slip nut with channel-lock pliers. Kitchen of an ordinary Canadian suburban house in winter: cabinet doors open, cleaning bottles pulled out onto a folded towel on the floor (labels turned away, unreadable), a red bucket, a headlamp on her forehead switched on, snow visible through the window above the counter.
+Framing: low angle from the floor at the cabinet opening, close-medium, her face on the right third in profile, concentrating on the pipe, never looking at the camera.
+Camera: 35mm, handheld, slight motion blur on the pliers.
+Light: her headlamp's hard cold beam on the pipes plus soft grey winter window light from frame left; the back of the cabinet in shadow.
+Shot on Kodak Portra 400 35mm film, fine grain, slightly muted colours.
+Realism, not perfection: visible skin texture and pores, a water drip on the pipe, scuffed cabinet floor with an old water stain, a smudge of grime on her knuckles.
+Avoid: oversaturated colour, symmetrical composition, plastic or airbrushed skin, beauty filter, glossy CGI look, stock-photo smile, perfect teeth, studio lighting, text, readable words, logos, brand names on clothing or tools, watermark.
+Format: landscape 3:2, 1536x1024.

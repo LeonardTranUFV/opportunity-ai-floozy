@@ -11,9 +11,12 @@ const geistSans = Geist({
   subsets: ["latin"],
 });
 
+// Mono is only used inside the signed-in app, so it is not preloaded on every
+// public page (one less font request in front of LCP on a phone).
 const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
   subsets: ["latin"],
+  preload: false,
 });
 
 // Display face. Geist alone is Vercel's Next.js default — it reads as
@@ -37,7 +40,7 @@ export const metadata: Metadata = {
     template: "%s · Opportunity AI",
   },
   description:
-    "Opportunity AI reads the groups and feeds your customers already post in, and tells you which posts are real buying intent. Set a goal in plain language; the agent scores every post and hands you the ones worth answering.",
+    "Opportunity AI reads local community groups for people asking for your trade, scores each post, and drafts your reply. Free scan, then 7 days free.",
   applicationName: "Opportunity AI",
   keywords: [
     "AI lead generation",

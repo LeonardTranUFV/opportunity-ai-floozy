@@ -48,10 +48,10 @@ export default function Image() {
             See the leads before your competitors even look.
           </div>
           <div style={{ fontSize: 32, color: "#cbd5e1", maxWidth: 980 }}>
-            People near you asking for your trade, found every day and sent to you alone.
+            People near you asking for your trade, scored, with your reply drafted.
           </div>
         </div>
-        <div style={{ fontSize: 28, color: "#93c5fd" }}>Free lead scan · 7-day free trial</div>
+        <div style={{ fontSize: 28, color: "#93c5fd" }}>Free lead scan · 7 days free · $149 CAD a month</div>
       </div>
     ),
     size

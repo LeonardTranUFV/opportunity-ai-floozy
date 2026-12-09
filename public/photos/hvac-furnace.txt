@@ -1,0 +1,14 @@
+Tool: Codex imagegen (Codex desktop CLI, Leo's ChatGPT plan, no extra cost)
+Date: 2026-12-10
+Made for: Opportunity AI home page, 'Built for people who are on a roof' strip. Illustration, not a customer.
+Original: assets/generated/oa-site-2026-12-10/hvac-furnace.png (1536x1024), resized to 1200 px WebP q74 with PIL.
+
+Prompt:
+Candid photo of an HVAC technician in his 30s, South Asian Canadian, short black hair, light stubble, navy work shirt with sleeves pushed up, crouching in front of an open residential gas furnace in an unfinished basement of a Canadian suburban house in winter, holding a flashlight in his left hand and a multimeter probe in his right, checking the igniter. Furnace front panel leaning against the wall, flex duct and a water heater beside it, concrete floor, a laundry basket and stacked plastic storage bins out of focus behind.
+Framing: medium, table height, over his right shoulder at a slight angle, his face on the left third in three-quarter profile, eyes on the furnace, never on the lens.
+Camera: 50mm, handheld, slight motion blur on the probe hand.
+Light: one hard work-light beam from his flashlight and the warm bare bulb overhead from frame right; the far corners of the basement fall into shadow, cold daylight from a small high basement window.
+Shot on Kodak Portra 400 35mm film, fine grain, slightly muted colours.
+Realism, not perfection: visible skin texture and pores, a smear of dust on his forearm, worn knees on his work pants, a tangled cord on the floor, slightly dusty furnace interior.
+Avoid: oversaturated colour, symmetrical composition, plastic or airbrushed skin, beauty filter, glossy CGI look, stock-photo smile, perfect teeth, studio lighting, text, readable words, logos, brand names on clothing or tools, watermark.
+Format: one landscape 3:2 photograph, 1536x1024 pixels.

@@ -1,10 +1,11 @@
+import { pageMeta } from "@/lib/page-meta"
 // Server layout so this client page gets its own title and description.
-export const metadata = {
+export const metadata = pageMeta({
   title: "Free lead scan",
-  description:
-    "See who near you has asked for your trade in the last 90 days. Free, no card, results in about a minute.",
-  alternates: { canonical: "/scan" },
-}
+  shareTitle: "Free lead scan: who near you is asking for your trade?",
+  description: "Type your trade and your city and see recent public requests for it near you. Free, no card, no account.",
+  path: "/scan",
+})
 
 export default function Layout({ children }: { children: React.ReactNode }) {
   return children

@@ -16,17 +16,21 @@ import { Reveal } from "@/components/marketing/reveal"
 import { TiltCard } from "@/components/marketing/tilt-card"
 import { DepthField } from "@/components/marketing/depth-field"
 import { cardTrialOn } from "@/lib/card-trial"
+import { SiteFooter, SiteHeader } from "@/components/site-chrome"
+import { pageMeta } from "@/lib/page-meta"
+import { MAX_SHARED_WITH } from "@/lib/site"
 
 // Title carries no product suffix — the root layout's template appends it.
 export async function generateMetadata() {
   const trial = cardTrialOn()
     ? "Then try the whole app free for 7 days (card required, cancel before day 8 and pay nothing)"
     : "Then try the whole app free for 7 days with no card"
-  return {
+  return pageMeta({
     title: "Pricing",
-    description: `See who near you has been asking for your trade in the last 90 days — free, no card, no account to connect. ${trial}, and $49 a week or $149 a month after that. Less than one shared lead from Angi or HomeStars.`,
-    alternates: { canonical: "/pricing" },
-  }
+    shareTitle: "Opportunity AI pricing: free scan, 7 days free, then $149 CAD a month",
+    description: `A free scan for recent requests for your trade near you — no card, no account to connect. ${trial}, then $149 CAD a month or $49 a week. Cancel any time.`,
+    path: "/pricing",
+  })
 }
 
 /**
@@ -85,35 +89,17 @@ function tiers(cardTrial: boolean) {
     variant: "outline" as const,
     renewal: null,
     features: [
-      "Every request for your trade near you from the last 90 days",
+      "Recent public requests for your trade near you",
       "Scored, so the ones worth calling first are at the top",
-      "Nothing to connect — no Reddit, Facebook or Google account needed",
-      "Results in about a minute",
-    ],
-  },
-  {
-    name: "Weekly",
-    price: "$49",
-    period: "/week",
-    tagline: "Less than one shared lead from Angi or HomeStars.",
-    cta: cardTrial ? "Start 7-day free trial" : "Try 7 days free",
-    href: cardTrial ? "/api/checkout?plan=weekly" : SIGNUP_LINK,
-    variant: "outline" as const,
-    renewal: cardTrial
-      ? "Card required. Free for 7 days, then $49 a week, charged automatically until you cancel. Cancel in Billing before day 8 and you pay nothing."
-      : null,
-    features: [
-      "New matches every day, emailed each morning",
-      cardTrial ? "7 days free, then $49 a week — cancel any time" : "7 days free, no card — then $49 a week, cancel any time",
-      "Connect Facebook, LinkedIn, Nextdoor or X for several times the volume",
-      "AI-drafted first messages",
+      "Nothing to connect — no Facebook or Google account needed",
+      "No account needed",
     ],
   },
   {
     name: "Monthly",
     price: "$149",
     period: "/month",
-    tagline: "About two shared leads — except these are yours alone.",
+    tagline: "One flat price for the month. No per-lead fees.",
     cta: cardTrial ? "Start 7-day free trial" : "Try 7 days free",
     href: cardTrial ? "/api/checkout?plan=monthly" : SIGNUP_LINK,
     variant: "brand" as const,
@@ -122,10 +108,28 @@ function tiers(cardTrial: boolean) {
       ? "Card required. Free for 7 days, then $149 a month, charged automatically until you cancel. Cancel in Billing before day 8 and you pay nothing."
       : null,
     features: [
-      "Everything in Weekly, and $47 a month cheaper",
+      "Everything in Weekly, for less than four weeks of Weekly ($196)",
       "Unlimited agents — more trades, more cities",
       "Hourly scanning, no manual runs",
       "Priority setup help",
+    ],
+  },
+  {
+    name: "Weekly",
+    price: "$49",
+    period: "/week",
+    tagline: "Try it for a few weeks before you commit to a month.",
+    cta: cardTrial ? "Start 7-day free trial" : "Try 7 days free",
+    href: cardTrial ? "/api/checkout?plan=weekly" : SIGNUP_LINK,
+    variant: "outline" as const,
+    renewal: cardTrial
+      ? "Card required. Free for 7 days, then $49 a week, charged automatically until you cancel. Cancel in Billing before day 8 and you pay nothing."
+      : null,
+    features: [
+      "New matches on your dashboard every day",
+      cardTrial ? "7 days free, then $49 a week — cancel any time" : "7 days free, no card — then $49 a week, cancel any time",
+      "Connect Facebook, LinkedIn, Nextdoor or X for several times the volume",
+      "AI-drafted first messages",
     ],
   },
   ]
@@ -144,17 +148,7 @@ export default async function PricingPage() {
 
   return (
     <div className="min-h-screen overflow-x-hidden bg-background">
-      <header className="relative z-10 mx-auto flex max-w-5xl items-center justify-between px-6 py-6">
-        <div className="flex items-center gap-2">
-          <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-gradient-to-br from-sky-400 to-blue-600 shadow-sm shadow-blue-600/30">
-            <span className="font-bold text-white">O</span>
-          </div>
-          <span className="font-semibold">Floozy Opportunity AI</span>
-        </div>
-        <Button variant="ghost" size="sm" nativeButton={false} render={<Link href="/login" />}>
-          Sign in
-        </Button>
-      </header>
+      <SiteHeader width="max-w-5xl" showPricing={false} />
 
       {/* Tighter on a phone. Three-quarters of paid traffic lands on one, and
           at the desktop spacing the hero filled the entire first screen — the
@@ -168,16 +162,16 @@ export default async function PricingPage() {
               For trades &amp; local service businesses
             </Badge>
           </Reveal>
-          <Reveal delay={70}>
-            <h1 className="text-balance text-[2rem] font-semibold leading-[1.12] tracking-tight sm:text-5xl sm:leading-tight">
-              See the leads before your competitors even look.
-            </h1>
-          </Reveal>
-          <Reveal as="p" delay={140} className="mt-4 text-pretty text-lg text-muted-foreground">
-            Angi and HomeStars sell the same lead to three or four of your competitors,
-            for $15 to $85 a time. We find the people near you asking for a plumber,
-            electrician, contractor — whatever you do — and hand them to you alone.
-          </Reveal>
+          {/* Heading and intro render at rest, no entrance animation: they are
+              this page's largest paint and hiding them delayed LCP (5.1 s once). */}
+          <h1 className="text-balance text-[2rem] font-semibold leading-[1.12] tracking-tight sm:text-5xl sm:leading-tight">
+            See the leads before your competitors even look.
+          </h1>
+          <p className="mt-4 text-pretty text-lg text-muted-foreground">
+            Lead sites charge per lead and sell the same name to several of your
+            competitors. We find the people near you asking for a plumber, roofer,
+            electrician — whatever you do — for one flat monthly price.
+          </p>
           <Reveal delay={210} className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
             <Button
               variant="brand"
@@ -199,8 +193,8 @@ export default async function PricingPage() {
             </Button>
           </Reveal>
           <Reveal as="p" delay={280} className="mt-3 text-xs text-muted-foreground">
-            Your trade and your city, and that is it. No credit card, no accounts to
-            connect, results in about a minute.
+            The free scan needs your trade and your city, and that is it. No card, no
+            accounts to connect.
           </Reveal>
         </div>
       </section>
@@ -221,7 +215,7 @@ export default async function PricingPage() {
                       variant="brand"
                       className="absolute -top-2.5 left-1/2 -translate-x-1/2"
                     >
-                      Most popular
+                      Best value
                     </Badge>
                   )}
                   <CardHeader>
@@ -278,19 +272,13 @@ export default async function PricingPage() {
           account — about two minutes in a secure browser session you drive
           yourself. Prefer a hand? We&apos;ll do it with you on a call.
         </Reveal>
-        <p className="mt-4 text-center text-xs text-muted-foreground">
-          No contracts. Cancel anytime. Prices in CAD.
-        </p>
-        <p className="mt-2 text-center text-xs text-muted-foreground">
-          <Link href="/terms" className="underline decoration-dotted underline-offset-4 hover:text-foreground">
-            Terms of Service
-          </Link>
-          {" · "}
-          <Link href="/privacy" className="underline decoration-dotted underline-offset-4 hover:text-foreground">
-            Privacy Policy
-          </Link>
+        <p className="mx-auto mt-4 max-w-2xl text-center text-xs text-muted-foreground">
+          No contracts. Cancel any time in Billing. Prices in Canadian dollars, plus tax where it
+          applies. Posts from groups you connect are yours alone; posts we find in our own area groups
+          go to at most {MAX_SHARED_WITH} contractors in your trade.
         </p>
       </section>
+      <SiteFooter width="max-w-5xl" />
     </div>
   )
 }

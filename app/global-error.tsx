@@ -30,7 +30,7 @@ export default function GlobalError({
       >
         <div style={{ maxWidth: 420, textAlign: "center" }}>
           <h1 style={{ fontSize: 20, fontWeight: 600, margin: "0 0 8px" }}>
-            Floozy Opportunity AI couldn&apos;t start
+            Opportunity AI couldn&apos;t start
           </h1>
           <p style={{ fontSize: 14, lineHeight: 1.55, color: "#93a4b5", margin: "0 0 16px" }}>
             Something failed before the app could load. Reloading usually clears it.
