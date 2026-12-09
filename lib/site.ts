@@ -9,13 +9,14 @@
 
 export const BRAND = "Opportunity AI"
 
-// TODO(Leo): replace both placeholders before the site takes paid traffic.
-// They show on /terms and /privacy (Contact) exactly as written here, so an
+// TODO(Leo): replace the email placeholder before the site takes paid traffic.
+// It shows on /terms and /privacy (Contact) exactly as written here, so an
 // unfilled one is visible on the page rather than silently missing.
 //   CONTACT_EMAIL  a support inbox someone reads, e.g. support@<domain>
-//   LEGAL_ENTITY   the registered company that operates the service
+//   LEGAL_ENTITY   the registered company that operates the service (BC
+//                  registry name, confirmed by Leo 10 Dec 2026)
 export const CONTACT_EMAIL = "{{CONTACT_EMAIL}}"
-export const LEGAL_ENTITY = "{{LEGAL_ENTITY}}"
+export const LEGAL_ENTITY = "1597037 B.C. LTD."
 
 /** True until both placeholders above are filled in. */
 export function contactPlaceholdersLeft(): boolean {
