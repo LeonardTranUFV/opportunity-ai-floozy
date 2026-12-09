@@ -7,6 +7,8 @@ import { createAdminClient } from "@/lib/supabase/admin"
 import { isAdmin } from "@/lib/admin"
 import { PLAN_ALLOWANCES } from "@/lib/credits"
 import { CreditAdjustForm } from "@/components/admin/credit-adjust-form"
+import { ClientOverviewCard } from "@/components/admin/client-overview-card"
+import { loadClients, type AuthUserLite } from "@/lib/lead-distribution"
 
 export const dynamic = "force-dynamic"
 
@@ -52,6 +54,16 @@ export default async function AdminPage() {
 
   const creditsByUser = new Map((creditRows ?? []).map((r) => [r.user_id, r]))
 
+  // The client counts and sign-ups. A failure here (e.g. before 0021) must
+  // not take the credits list down with it.
+  const liteUsers: AuthUserLite[] = (authUsers?.users ?? []).map((u) => ({
+    id: u.id,
+    email: u.email ?? null,
+    createdAt: u.created_at,
+    confirmed: !!u.email_confirmed_at,
+  }))
+  const overview = await loadClients(adminSupabase, { users: liteUsers }).catch(() => null)
+
   /**
    * People who asked for their scan by email.
    *
@@ -73,11 +85,25 @@ export default async function AdminPage() {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-1">
-        <h2 className="text-3xl font-bold tracking-tight">Admin — Credits</h2>
+        <h2 className="text-3xl font-bold tracking-tight">Admin</h2>
         <p className="text-muted-foreground">
-          Manually adjust any user&apos;s credit balance. Every change is logged with who made it and why.
+          Who signed up, handing out leads, credits and free-scan follow-ups. Every credit change is logged with who made it and why.
         </p>
       </div>
+
+      {overview ? (
+        <ClientOverviewCard clients={overview.clients} counts={overview.counts} />
+      ) : (
+        <Card>
+          <CardContent className="py-6">
+            <EmptyState
+              icon={ShieldAlert}
+              title="Client overview unavailable"
+              description="Could not read company profiles or service areas. Are migrations 0021 and 0023 applied?"
+            />
+          </CardContent>
+        </Card>
+      )}
 
       <Card>
         <CardHeader>
