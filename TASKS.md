@@ -5,6 +5,7 @@ Shared board for Claude, Codex and Leo. One line per task:
 Claim before you start; move to Done with the evidence.
 
 ## Doing
+- [Claude] "Grab your spot" funnel: /start waitlist (first 7 days free) → Supabase (0026) + GoHighLevel tags oa-waitlist / oa-trade-* / src-*, app sign-ups tagged oa-signup, backfill script — 2026-12-10 — branch claude/oa-waitlist-ghl-0ad915
 
 ## Up next
 

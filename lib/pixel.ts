@@ -33,6 +33,7 @@ declare global {
  *   paywallSeen   — they reached the ask.
  *   trialStarted  — card entered, 3-day trial open.
  *   subscribed    — trial converted to paid.
+ *   waitlistJoined — filled the /start "grab your spot" form (the ads' link).
  *
  * `resultsShown` is the one worth watching most closely: it separates "the ad
  * lied" from "the ad worked and the product underdelivered", which are fixed
@@ -44,6 +45,7 @@ export const PIXEL_EVENTS = {
   paywallSeen: "InitiateCheckout",
   trialStarted: "StartTrial",
   subscribed: "Subscribe",
+  waitlistJoined: "CompleteRegistration",
 } as const;
 
 export type PixelEvent = keyof typeof PIXEL_EVENTS;
