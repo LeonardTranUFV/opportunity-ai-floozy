@@ -1,3 +1,4 @@
+import { pageMeta } from "@/lib/page-meta"
 import { cardTrialOn } from "@/lib/card-trial"
 import { SignUpForm } from "./signup-form"
 
@@ -8,11 +9,11 @@ import { SignUpForm } from "./signup-form"
  */
 export const dynamic = "force-dynamic"
 
-export const metadata = {
+export const metadata = pageMeta({
   title: "Create your account",
-  description: "Start a 7-day free trial and see local job leads for your trade.",
-  alternates: { canonical: "/signup" },
-}
+  description: "Create your Opportunity AI account, start the 7-day free trial and see local job leads for your trade.",
+  path: "/signup",
+})
 
 export default function SignUpPage() {
   return <SignUpForm cardTrial={cardTrialOn()} />

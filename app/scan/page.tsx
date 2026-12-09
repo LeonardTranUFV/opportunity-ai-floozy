@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label"
 import { Reveal } from "@/components/marketing/reveal"
 import { DepthField } from "@/components/marketing/depth-field"
 import { trackPixel } from "@/lib/pixel"
+import { SiteHeader } from "@/components/site-chrome"
 
 /**
  * The free scan.
@@ -215,17 +216,7 @@ export default function ScanPage() {
 
   return (
     <div className="min-h-screen overflow-x-hidden bg-background">
-      <header className="relative z-10 mx-auto flex max-w-3xl items-center justify-between px-6 py-6">
-        <Link href="/" className="flex items-center gap-2">
-          <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-gradient-to-br from-sky-400 to-blue-600 shadow-sm shadow-blue-600/30">
-            <span className="font-bold text-white">O</span>
-          </div>
-          <span className="font-semibold">Floozy Opportunity AI</span>
-        </Link>
-        <Link href="/login" className="text-sm text-muted-foreground hover:text-foreground">
-          Sign in
-        </Link>
-      </header>
+      <SiteHeader width="max-w-3xl" />
 
       <main className="mk-stage relative mx-auto max-w-3xl px-6 pb-24">
         <DepthField />

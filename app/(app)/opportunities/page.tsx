@@ -343,7 +343,7 @@ export default async function OpportunitiesPage({
             const confidence = Math.max(0, Math.min(100, opp.intent_score ?? 0))
             const agentName =
               opp.source_kind === "floozy"
-                ? `Found by Floozy${opp.source_group_name ? ` in ${opp.source_group_name}` : ""}`
+                ? `Found by Opportunity AI${opp.source_group_name ? ` in ${opp.source_group_name}` : ""}`
                 : ((opp.agents as unknown as { name: string } | null)?.name ?? "Unknown agent")
             const sourcePost = opp.posts as unknown as { posted_at: string | null; scraped_at: string | null } | null
             const age = postAge(sourcePost?.posted_at ?? null, sourcePost?.scraped_at ?? null)

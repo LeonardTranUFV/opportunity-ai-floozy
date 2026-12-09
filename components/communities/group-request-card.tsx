@@ -59,7 +59,7 @@ export function GroupRequestCard({ requests }: { requests: ClientGroupRequest[] 
       <CardHeader>
         <CardTitle>Request a Facebook group</CardTitle>
         <CardDescription>
-          Paste a local group where your customers post. Floozy joins it and reads it with our own accounts, so you
+          Paste a local group where your customers post. We join it and read it with our own accounts, so you
           don&apos;t need to connect your Facebook.
         </CardDescription>
       </CardHeader>
@@ -83,7 +83,7 @@ export function GroupRequestCard({ requests }: { requests: ClientGroupRequest[] 
             value={note}
             onChange={(event) => setNote(event.target.value)}
             placeholder="Anything we should know? (optional)"
-            aria-label="Note for Floozy"
+            aria-label="Note for the Opportunity AI team"
             maxLength={500}
           />
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}

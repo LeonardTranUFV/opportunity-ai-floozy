@@ -1,0 +1,12 @@
+Tool: image_gen.imagegen
+Date: 2026-12-10
+
+Full prompt:
+Landscape 3:2, 1536x1024.
+Candid photo of a roofer in his 40s, weathered face, short grey-flecked beard, wearing a worn dark work jacket, knit toque, safety harness and scuffed work gloves, kneeling mid-task as he pries up a damaged asphalt shingle on the pitched roof of an ordinary two-storey house in a Metro Vancouver suburb (Burnaby / Coquitlam feel) in December. A thin crust of old snow lies in the shaded valleys of the roof, wet shingles elsewhere; neighbouring rooftops, bare trees, cedar hedges and a grey overcast sky behind, North Shore mountains faint in the haze.
+Framing: medium-wide, shot from slightly lower on the same roof looking up the slope, roofer on the right third, his eyes on the shingle in his hands, face turned away from the camera at least 30 degrees, never looking at the lens.
+Camera: 55mm, handheld, slightly late framing, slight motion blur on his moving hand and the pry bar.
+Light: flat cold overcast winter daylight with a little brighter sky from frame left; soft shadow under the brim of the toque.
+Shot on Kodak Portra 400 35mm film, fine grain, slightly muted colours.
+Realism, not perfection: visible skin texture and pores, red cold cheeks, mud and grit on the gloves, a frayed harness strap, a few loose nails and a dented coffee thermos on the roof.
+Avoid: oversaturated colour, symmetrical composition, plastic or airbrushed skin, beauty filter, glossy CGI look, stock-photo smile, perfect teeth, studio lighting, text, readable words, logos, brand names on clothing or tools, watermark.

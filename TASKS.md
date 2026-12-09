@@ -5,10 +5,14 @@ Shared board for Claude, Codex and Leo. One line per task:
 Claim before you start; move to Done with the evidence.
 
 ## Doing
+- [Claude] Clean public site for ad traffic (lane oa-site): "Opportunity AI" brand everywhere, truthful copy (no lead-count claim, sample cards labelled), Terms/Privacy match the card trial + contact section, real contractor photos, LCP, one share card per page — 2026-12-10 — branch claude/oa-site-clean-0767d5. Not touching /start, sign-up/trial flow, lib/oa-ghl.ts, /admin
 
 ## Up next
 
 ## Done
+- [Codex] Generated assets/generated/oa-site-2026-12-10/hvac-furnace.png and prompt file, visually checked and verified 1536 x 1024, 2026-12-10.
+- [Codex] Generated assets/generated/oa-site-2026-12-10/phone-in-hand.png and prompt sidecar, 2026-12-10. Verified 1024 x 1280 and four visible screen corners.
+- [Codex] Generated assets/generated/oa-site-2026-12-10/plumber-sink.png and matching prompt file — 2026-12-10. Visually inspected and verified 1536 × 1024 pixels.
 - [Claude] /dashboard lands on the dashboard (it lives at /): signed-in users got "Page not found" — 2026-12-09 — PR 13, a 307 redirect in next.config.ts. Local build: /dashboard 307 → /, /opengraph-image still 200. Live after the Vercel deploy: curl https://app.floozy.ca/dashboard → 307 → https://app.floozy.ca/
 - [Claude] Ready to sell: 7-day card trial behind TRIAL_CARD_REQUIRED_FROM (OFF until Stripe is proven), self-serve cancel / keep / update card, renewal wording on pricing, signup, billing, terms (TERMS_VERSION 2026-12-09) and privacy; ship-check fixes (Meta pixel only after Allow, share image, page titles, legal links on auth screens, sitemap); npm audit --omit=dev 20 → 0 — 2026-12-09 — PR 12. npm run check 188/188 (38 new), tsc 0, lint clean, check-route-auth 0 unguarded, next build --webpack OK; built app clicked through against a local fake Supabase + fake Stripe with signed webhooks (new account → consent → weekly trial → trialing + 300 credits → cancel → keep → portal; second checkout blocked; billed email gets no trial; older account keeps its no-card week; no key = payment links + cancel 503; forged webhook 400; pixel absent until Allow; 390 px OK). Real Stripe UNPROVEN: no STRIPE_SECRET_KEY in Vercel yet, Stripe dashboard needs Leo; steps in floozy-aios/audits/lanes-2026-12-09/oa-ship.md
 - [Claude] Operator account switcher: menu under the logo, signs the admin in as a client, banner + back button, payments and terms blocked inside a client account, every switch logged (migration 0024) — 2026-11-09 — tsc 0, lint clean, npm run check 136/136, next build --webpack OK; built app clicked through against a fake local Supabase: switch in, client to client, back, unconfirmed and other-admin refused, /admin hidden, consent 403, both checkouts blocked, sign-out from a client account is local only, a normal client gets no switcher and 403, no sideways scroll at 375 px. Merged and live (PR 10), 0024 applied, real switch confirmed by Leo

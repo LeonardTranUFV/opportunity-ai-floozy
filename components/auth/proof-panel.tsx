@@ -150,13 +150,13 @@ export function ProofStrip() {
   return (
     <div className="lg:hidden">
       <p className="font-[family-name:var(--font-archivo)] text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-        Found near Burnaby · 2 hours ago
+        Example of a lead · made up
       </p>
       <div className="mt-3">
         <LeadCard lead={lead} />
       </div>
       <p className="mt-3 text-xs text-muted-foreground">
-        About five a day in your area. Four score 80 or higher — the ones worth calling.
+        Made-up example. The free scan shows what is really being asked near you.
       </p>
     </div>
   )
@@ -167,7 +167,7 @@ function LeadCard({ lead }: { lead: Lead }) {
     <article className="rounded-xl border border-border bg-card p-4 shadow-sm">
       <div className="flex items-center justify-between gap-3">
         <span className="text-xs font-medium text-muted-foreground">
-          {lead.platform} · {lead.where}
+          Example · {lead.platform} · {lead.where}
         </span>
         <span className="inline-flex items-center gap-1.5 rounded-full bg-brand/10 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-brand">
           <span className="size-1.5 rounded-full bg-brand" aria-hidden />
@@ -240,7 +240,7 @@ export function ProofPanel() {
 
       <div className="relative">
         <p className="font-[family-name:var(--font-archivo)] text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-          Found this week · {SCENES[index].trade}
+          Examples · {SCENES[index].trade}
         </p>
         <h2 className="mt-4 max-w-md text-balance font-[family-name:var(--font-archivo)] text-3xl font-bold leading-tight tracking-tight xl:text-4xl">
           People asking for your trade, before anyone sold them to you.
@@ -266,8 +266,8 @@ export function ProofPanel() {
         </div>
 
         <p className="mt-8 max-w-md text-sm text-muted-foreground" aria-live="polite">
-          {rotating ? "Examples across trades" : "Examples of what the agent surfaces"}. Angi and
-          HomeStars sell the same lead to three or four contractors at once — these go to one.
+          {rotating ? "Made-up examples across trades" : "Made-up examples of what the agent surfaces"}, not
+          real posts. Lead sites charge per lead; here you pay one flat price.
         </p>
 
         {rotating ? (

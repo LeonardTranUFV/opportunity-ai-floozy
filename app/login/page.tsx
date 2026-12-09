@@ -67,7 +67,7 @@ export default function LoginPage() {
       footer={
         <p>
           New here?{" "}
-          <Link href="/signup" className="font-medium text-foreground underline underline-offset-4">
+          <Link href="/signup" className="inline-flex min-h-11 items-center font-medium text-foreground underline underline-offset-4">
             Create an account
           </Link>
         </p>
@@ -125,7 +125,7 @@ export default function LoginPage() {
               setError(null)
               setMessage(null)
             }}
-            className="text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground"
+            className="min-h-11 text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground"
           >
             {usePassword ? "Email me a link instead" : "Use a password instead"}
           </button>

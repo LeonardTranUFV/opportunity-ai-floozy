@@ -1,0 +1,11 @@
+Tool: image_gen.imagegen
+Date: 2026-12-10
+Full prompt:
+Portrait 4:5, about 1024x1280.
+Candid photo, close-up, of a contractor's left hand holding a black smartphone upright in the driver's seat of a work pickup truck parked on a residential street in a Canadian suburb in winter. The phone is held almost flat towards the camera, slightly tilted, and its whole screen is ONE flat pure chroma-green colour (#00FF00) edge to edge, no icons, no notch content, no reflections on it, so a screenshot can be placed on it later. The hand: rough knuckles, a small healed cut, a little dirt under the nails, a worn work-jacket cuff. Behind, out of focus: the truck's dashboard, a coffee cup in the holder, fogged windshield edges, wet snowy street and houses through the glass.
+Framing: close-up, phone in the lower-centre-left, slightly below eye level, the four corners of the phone screen fully visible and not covered by fingers (thumb on the side of the phone, not on the screen).
+Camera: 50mm, handheld, shallow depth of field, focus on the phone edge and the hand.
+Light: soft grey winter daylight from the windshield, frame right.
+Shot on Kodak Portra 400 35mm film, fine grain, slightly muted colours.
+Realism, not perfection: visible skin texture on the hand, a scuff on the phone case, crumbs on the seat.
+Avoid: oversaturated colour, symmetrical composition, plastic or airbrushed skin, beauty filter, glossy CGI look, stock-photo smile, perfect teeth, studio lighting, text, readable words, logos, brand names on clothing or tools, watermark.

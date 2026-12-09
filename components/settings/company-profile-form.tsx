@@ -178,7 +178,7 @@ export function CompanyProfileForm({
 
       <section className="flex flex-col gap-4">
         <h3 className="text-sm font-semibold">What you do</h3>
-        <Field id="cp_trades" label={`Your trades (up to ${PROFILE_LIMITS.trades})`} hint="Floozy sends you leads for these trades.">
+        <Field id="cp_trades" label={`Your trades (up to ${PROFILE_LIMITS.trades})`} hint="We send you leads for these trades.">
           <div id="cp_trades" className="flex flex-wrap gap-1.5">
             {TRADE_OPTIONS.map((t) => {
               const on = p.trades.includes(t.id)
@@ -284,7 +284,7 @@ export function CompanyProfileForm({
               <div className="flex flex-wrap gap-1.5">
                 {matchingAreas.length === 0 ? (
                   <p className="text-xs text-muted-foreground">
-                    No area has that city yet. Pick the nearest one, or ask Floozy to add yours.
+                    No area has that city yet. Pick the nearest one, or ask us to add yours.
                   </p>
                 ) : (
                   matchingAreas.map((a) => (

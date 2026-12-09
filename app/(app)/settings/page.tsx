@@ -118,7 +118,7 @@ export default async function SettingsPage() {
         <CardHeader>
           <CardTitle>Company Profile</CardTitle>
           <CardDescription>
-            What you do and where you work decide which leads Floozy sends you. The rest helps the AI write
+            What you do and where you work decide which leads we send you. The rest helps the AI write
             comments and messages that sound like you.
           </CardDescription>
         </CardHeader>

@@ -1,29 +1,22 @@
 import Link from "next/link"
+import { SiteFooter, SiteHeader } from "@/components/site-chrome"
+import { pageMeta } from "@/lib/page-meta"
+import { BRAND, CONTACT_EMAIL, LEGAL_ENTITY } from "@/lib/site"
 
 // Title carries no product suffix — the root layout's template appends it.
-export const metadata = {
+export const metadata = pageMeta({
   title: "Privacy Policy",
   description:
-    "What Opportunity AI stores, why, and how each account's data is kept separate from every other account's.",
-  alternates: { canonical: "/privacy" },
-}
+    "What Opportunity AI stores, where the posts it reads come from, who processes data for us, and how to reach us.",
+  path: "/privacy",
+})
 
-const LAST_UPDATED = "December 9, 2026"
+const LAST_UPDATED = "December 10, 2026"
 
 export default function PrivacyPage() {
   return (
     <div className="min-h-screen bg-background">
-      <header className="mx-auto flex max-w-3xl items-center justify-between px-6 py-6">
-        <Link href="/" className="flex items-center gap-2">
-          <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-gradient-to-br from-sky-400 to-blue-600 shadow-sm shadow-blue-600/30">
-            <span className="font-bold text-white">O</span>
-          </div>
-          <span className="font-semibold">Floozy Opportunity AI</span>
-        </Link>
-        <Link href="/login" className="text-sm text-muted-foreground hover:text-foreground">
-          Sign in
-        </Link>
-      </header>
+      <SiteHeader width="max-w-3xl" />
 
       <main className="mx-auto max-w-3xl px-6 pb-24 text-sm leading-relaxed text-muted-foreground">
         <h1 className="mb-1 text-3xl font-semibold tracking-tight text-foreground">Privacy Policy</h1>
@@ -32,9 +25,9 @@ export default function PrivacyPage() {
         <section className="mb-8">
           <h2 className="mb-2 text-lg font-semibold text-foreground">1. What This Policy Covers</h2>
           <p>
-            This Privacy Policy explains what information Floozy Opportunity AI (&quot;we,&quot;
-            &quot;us&quot;) collects, how we use it, and who we share it with. It applies to your use of
-            the Floozy Opportunity AI web application.
+            This Privacy Policy explains what information {BRAND}, operated by {LEGAL_ENTITY}
+            (&quot;we,&quot; &quot;us&quot;), collects, how we use it, and who we share it with. It applies
+            to the {BRAND} website, the free scan and the web application.
           </p>
         </section>
 
@@ -57,10 +50,17 @@ export default function PrivacyPage() {
               for that platform.
             </li>
             <li>
-              <strong className="text-foreground">Collected public post content</strong> — text, author
-              name, and public profile links from posts in the community groups you choose to monitor,
-              collected only from content that platform already shows to your own logged-in account —
-              never anything behind a wall your account cannot already see.
+              <strong className="text-foreground">Collected post content</strong> — text, author name,
+              and public profile links from posts that ask for local services. It comes from three places:
+              (a) local community groups we read ourselves, with our own accounts and through a third-party
+              data service (Apify), limited to public groups and groups we have joined; (b) the community
+              groups you choose to monitor with an account you connect, limited to what that platform
+              already shows to your own logged-in account; and (c) public web search results, which the free
+              scan uses. We never collect anything behind a wall the reading account cannot already see.
+            </li>
+            <li>
+              <strong className="text-foreground">Free scan details</strong> — the trade and city you type
+              into the free scan and, if you give it, the email address to send results to.
             </li>
             <li>
               <strong className="text-foreground">Payment information</strong> — subscription payments are
@@ -92,9 +92,13 @@ export default function PrivacyPage() {
             <li><strong className="text-foreground">Supabase</strong> — hosts our database and handles authentication.</li>
             <li><strong className="text-foreground">Vercel</strong> — hosts the application.</li>
             <li><strong className="text-foreground">Anthropic Claude API</strong> — evaluates collected post text and generates outreach drafts, alongside Gemini.</li>
-            <li><strong className="text-foreground">Stripe</strong> — processes subscription payments, including the card you add to start a free trial.</li>
+            <li><strong className="text-foreground">Stripe</strong> — processes subscription payments. To start the 7-day free trial you add a card in Stripe&apos;s checkout; Stripe stores it and charges it when the trial ends unless you cancel first. We never see the full card number.</li>
+            <li><strong className="text-foreground">Apify</strong> — reads public posts in local community groups for us.</li>
+            <li><strong className="text-foreground">Serper</strong> — returns public web search results for the free scan.</li>
+            <li><strong className="text-foreground">Browserbase</strong> — runs the secure browser session in which you sign in to a platform you choose to connect.</li>
+            <li><strong className="text-foreground">GoHighLevel</strong> — our customer messaging system: when you sign up or ask for scan results, your name, email and trade are stored there so we can send you account and trial messages (and, only with your consent, marketing messages).</li>
             <li><strong className="text-foreground">Meta (only if you allow it)</strong> — the Meta pixel measures which ads bring visitors to the site. See section 9.</li>
-            <li><strong className="text-foreground">GoHighLevel (optional)</strong> — if you enable CRM dispatch in Settings, qualified lead details are sent to your connected GoHighLevel account.</li>
+            <li><strong className="text-foreground">Your own GoHighLevel account (optional)</strong> — if you enable CRM dispatch in Settings, qualified lead details are sent to your connected GoHighLevel account.</li>
           </ul>
           <p className="mt-2">We do not sell your personal information to anyone.</p>
         </section>
@@ -186,11 +190,14 @@ export default function PrivacyPage() {
           </p>
         </section>
 
-        <section>
+        <section id="contact" className="scroll-mt-6 rounded-lg border border-border bg-card p-4">
           <h2 className="mb-2 text-lg font-semibold text-foreground">12. Contact</h2>
           <p>
-            Questions about this Privacy Policy, or requests to access or delete your data, can be sent to
-            the email address you use to communicate with your Floozy contact. See also our{" "}
+            Questions about this Privacy Policy, or requests to access or delete your data:{" "}
+            <a href={`mailto:${CONTACT_EMAIL}`} className="font-medium text-foreground underline underline-offset-4">
+              {CONTACT_EMAIL}
+            </a>{" "}
+            ({LEGAL_ENTITY}, British Columbia, Canada). See also our{" "}
             <Link href="/terms" className="text-brand underline decoration-dotted underline-offset-4 hover:text-brand/80">
               Terms of Service
             </Link>
@@ -198,6 +205,7 @@ export default function PrivacyPage() {
           </p>
         </section>
       </main>
+      <SiteFooter width="max-w-3xl" />
     </div>
   )
 }

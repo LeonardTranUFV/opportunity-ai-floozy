@@ -1,5 +1,6 @@
 import Link from "next/link"
 import { ProofPanel, ProofStrip } from "@/components/auth/proof-panel"
+import { BrandLogo } from "@/components/brand-logo"
 
 /**
  * The frame every auth screen sits in: proof on the left, the form on the right.
@@ -29,12 +30,7 @@ export function AuthShell({
       <ProofPanel />
 
       <div className="flex flex-col px-6 py-10 sm:px-10">
-        <Link href="/" className="flex w-fit items-center gap-2">
-          <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-gradient-to-br from-sky-400 to-blue-600 shadow-sm shadow-blue-600/30">
-            <span className="font-bold text-white">O</span>
-          </div>
-          <span className="font-semibold">Floozy Opportunity AI</span>
-        </Link>
+        <BrandLogo />
 
         {/* Centred only from `lg`. On a phone the column is taller than its
             content, so centring buried the heading under a screen of empty
@@ -55,13 +51,15 @@ export function AuthShell({
         {footer ? (
           <div className="max-w-sm text-sm text-muted-foreground">{footer}</div>
         ) : null}
-        <p className="mt-4 text-xs text-muted-foreground">
-          <Link href="/terms" className="underline decoration-dotted underline-offset-4 hover:text-foreground">
+        <p className="-mx-2 mt-4 flex flex-wrap text-xs text-muted-foreground">
+          <Link href="/terms" className="inline-flex min-h-11 items-center px-2 underline decoration-dotted underline-offset-4 hover:text-foreground">
             Terms
           </Link>
-          {" · "}
-          <Link href="/privacy" className="underline decoration-dotted underline-offset-4 hover:text-foreground">
+          <Link href="/privacy" className="inline-flex min-h-11 items-center px-2 underline decoration-dotted underline-offset-4 hover:text-foreground">
             Privacy
+          </Link>
+          <Link href="/terms#contact" className="inline-flex min-h-11 items-center px-2 underline decoration-dotted underline-offset-4 hover:text-foreground">
+            Contact
           </Link>
         </p>
       </div>
