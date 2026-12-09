@@ -14,7 +14,7 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from "@/components/ui/sidebar"
-import { Home, Users, Briefcase, ListTodo, Settings, Compass, Wrench, KeyRound, LogOut, BookOpen, ShieldCheck, Gem, Mail, UserCog, type LucideIcon } from "lucide-react"
+import { Home, Users, Briefcase, ListTodo, Settings, Compass, Wrench, KeyRound, LogOut, BookOpen, ShieldCheck, Gem, Mail, UserCog, Send, type LucideIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { AccountSwitcher } from "@/components/account-switcher"
 import type { Switcher } from "@/lib/account-switch"
@@ -69,6 +69,14 @@ export function AppSidebar({
           bg: "bg-blue-500/10",
           dot: "before:bg-blue-500",
           badge: openGroupRequests,
+        },
+        {
+          href: "/admin/distribute",
+          label: "Distribute Leads",
+          icon: Send,
+          color: "text-emerald-600 dark:text-emerald-400",
+          bg: "bg-emerald-500/10",
+          dot: "before:bg-emerald-500",
         },
         {
           href: "/admin",

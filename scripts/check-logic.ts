@@ -58,6 +58,29 @@ import {
 import { emailHadSubscription, setCancelAtPeriodEnd, createCheckoutSession, readLiveSubscription, stripeApiBase } from "../lib/stripe";
 import { getFreeTrial } from "../lib/free-trial";
 import { TrialEndedError } from "../lib/credits";
+import {
+  addDays,
+  cityInText,
+  clientStatus,
+  commitDistribution,
+  copyIsUntouched,
+  DEFAULT_FILTERS,
+  deliverDueAssignments,
+  filterLeads,
+  guessTrade,
+  inferPlace,
+  loadClients,
+  locationLabel,
+  normalizeFilters,
+  normalizeSettings,
+  planDistribution,
+  prepareDistribution,
+  recentBatches,
+  undoDistribution,
+  type PlanClient,
+  type PoolLead,
+} from "../lib/lead-distribution";
+import { toCsv, sourceLabel, type Lead as DigestLead } from "../lib/lead-digest";
 
 let failures = 0;
 let checks = 0;
@@ -1116,6 +1139,207 @@ section("client group requests");
   );
 }
 
+// ---------------------------------------------------------------- lead distribution (docs/lead-distribution-plan.md)
+section("lib/lead-distribution");
+{
+  const DAY = 86_400_000;
+  const now = Date.parse("2026-12-10T20:00:00Z");
+
+  // places
+  check("group name gives the city: Burnaby Heights -> Burnaby", inferPlace({ location: null, groupName: "Burnaby Heights" }).city === "Burnaby");
+  check("neighbourhood: Kitsilano -> Vancouver, from the group", (() => { const p = inferPlace({ location: "", groupName: "Kitsilano" }); return p.city === "Vancouver" && p.areaId === "metro-vancouver" && p.from === "group"; })());
+  check("longest name wins: North Vancouver is not Vancouver", cityInText("Lynn Valley, North Vancouver")?.city === "North Vancouver");
+  check("what the post says beats the group", inferPlace({ location: "Surrey", groupName: "Kitsilano" }).city === "Surrey");
+  check("agent area only: Metro Vancouver, no city", (() => { const p = inferPlace({ location: null, agentLocation: "Metro Vancouver" }); return p.areaId === "metro-vancouver" && p.city === null && p.from === "agent"; })());
+  check("nothing known stays unknown", inferPlace({ location: "Not specified", groupName: "Home Owners Club" }).areaId === null);
+  check("label says it is from the group", locationLabel(null, { city: "Burnaby", areaId: "metro-vancouver", from: "group" }) === "Burnaby (from the group)");
+  check("a real location is left as it is", locationLabel("Burnaby, BC", { city: "Burnaby", areaId: "metro-vancouver", from: "post" }) === "Burnaby, BC");
+  check("no word 'kits' inside 'kitchen'", cityInText("Kitchen tap leaking") === null);
+
+  // trades
+  check("roof leak -> roofing", guessTrade({ summary: "Roof leak after the storm, shingles missing", agentName: "Contractor Scout" }) === "roofing");
+  check("furnace -> hvac", guessTrade({ content: "Our furnace stopped heating, need someone today" }) === "hvac");
+  check("clogged drain -> plumbing", guessTrade({ category: "Plumbing", content: "Kitchen drain clogged" }) === "plumbing");
+  check("no trade words -> null", guessTrade({ content: "Anyone know a good dentist?" }) === null);
+
+  // client status
+  const ago = (d: number) => new Date(now - d * DAY).toISOString();
+  check("paying: active subscription", clientStatus({ subscriptionStatus: "active", now }) === "paying");
+  check("trial: granted 2 days ago", clientStatus({ trialGrantAt: ago(2), now }) === "trial");
+  check("trial ended: granted 9 days ago", clientStatus({ trialGrantAt: ago(9), now }) === "trial-ended");
+  check("never opened the app: not started", clientStatus({ now }) === "not-started");
+  check("manual monthly plan counts as paying", clientStatus({ creditPlan: "monthly", trialGrantAt: ago(30), now }) === "paying");
+
+  // settings and filters are clamped
+  const st = normalizeSettings({ perClientPerDay: 99, days: 0, maxClientsPerLead: "2" });
+  check("settings clamped (20 a day max, 1 day min, string ok)", st.perClientPerDay === 20 && st.days === 1 && st.maxClientsPerLead === 2);
+  const nf = normalizeFilters({ trade: "nope", areaId: "metro-vancouver", minScore: "-5", hasLink: "1" });
+  check("unknown trade dropped, area kept, score clamped, flag read", nf.trade === null && nf.areaId === "metro-vancouver" && nf.minScore === 0 && nf.hasLink);
+
+  // the plan
+  const lead = (id: string, o: Partial<PoolLead> = {}): PoolLead => ({
+    id, score: 70, trade: "roofing", areaId: "metro-vancouver", city: "Burnaby", placeFrom: "group",
+    text: "roof leak", postUrl: null, phone: null, category: null, summary: null, seenAt: now - DAY, heldBy: [], ...o,
+  });
+  const client = (userId: string, o: Partial<PlanClient> = {}): PlanClient => ({
+    userId, label: userId, trades: ["roofing"], areas: [{ areaId: "metro-vancouver", cities: [] }],
+    wantedJobs: "", unwantedJobs: "", status: "trial", recentLeads: 0, alreadyByDay: [0], ...o,
+  });
+  const leads10 = Array.from({ length: 10 }, (_, i) => lead(`L${i}`, { score: 50 + i }));
+  const p1 = planDistribution(leads10, [client("a"), client("b")], { perClientPerDay: 5, days: 1, maxClientsPerLead: 1 });
+  check("5 each, exclusive leads: 10 handed out, none twice", p1.assignments.length === 10 && new Set(p1.assignments.map((a) => a.leadId)).size === 10);
+  check("round-robin: a and b alternate turns", p1.assignments[0].userId !== p1.assignments[1].userId);
+  const p2 = planDistribution(leads10.slice(0, 3), [client("a"), client("b"), client("c")], { perClientPerDay: 5, days: 1, maxClientsPerLead: 2 });
+  check("max 2 clients per lead: 3 leads -> 6 hand-outs", p2.assignments.length === 6);
+  check("never the same lead twice to one client", new Set(p2.assignments.map((a) => a.leadId + a.userId)).size === 6);
+  const p3 = planDistribution([lead("x")], [client("paid", { status: "paying" }), client("trial")], { perClientPerDay: 5, days: 1, maxClientsPerLead: 1 });
+  check("trial client first when leads are short", p3.assignments[0]?.userId === "trial");
+  const p4 = planDistribution(leads10, [client("busy", { alreadyByDay: [4] })], { perClientPerDay: 5, days: 1, maxClientsPerLead: 3 });
+  check("today's cap counts leads already received (4 + 1 = 5)", p4.assignments.length === 1);
+  const p5 = planDistribution(leads10, [client("cgy", { areas: [{ areaId: "calgary", cities: [] }] }), client("plumb", { trades: ["plumbing"] })], { perClientPerDay: 5, days: 1, maxClientsPerLead: 3 });
+  check("wrong area and wrong trade get nothing, with a reason", p5.assignments.length === 0 && p5.perClient.every((p) => p.reason === "no lead fits their trade and area"));
+  const p6 = planDistribution([lead("van", { city: "Vancouver" }), lead("bby", { city: "Burnaby" })], [client("onlyBby", { areas: [{ areaId: "metro-vancouver", cities: ["Burnaby"] }] })], { perClientPerDay: 5, days: 1, maxClientsPerLead: 3 });
+  check("ticked cities only: Burnaby client gets the Burnaby lead only", p6.assignments.length === 1 && p6.assignments[0].leadId === "bby");
+  const p7 = planDistribution([lead("leak"), lead("gutter", { text: "gutter cleaning" })], [client("a", { unwantedJobs: "gutter" })], { perClientPerDay: 5, days: 1, maxClientsPerLead: 3 });
+  check("'jobs to never send' blocks a lead", p7.assignments.length === 1 && p7.assignments[0].leadId === "leak");
+  const p8 = planDistribution(leads10, [client("a", { alreadyByDay: [0, 0, 0] })], { perClientPerDay: 3, days: 3, maxClientsPerLead: 1 });
+  check("3 a day over 3 days: 9 spread as days 0,1,2", p8.assignments.length === 9 && [0, 1, 2].every((d) => p8.assignments.filter((a) => a.day === d).length === 3));
+  check("held by someone already counts toward the per-lead limit", planDistribution([lead("h", { heldBy: ["z"] })], [client("a")], { perClientPerDay: 5, days: 1, maxClientsPerLead: 1 }).assignments.length === 0);
+  const unknown = lead("u", { areaId: null, city: null, placeFrom: null });
+  check("unknown area hidden unless asked", filterLeads([unknown], DEFAULT_FILTERS, now).length === 0 && filterLeads([unknown], { ...DEFAULT_FILTERS, includeUnknownArea: true }, now).length === 1);
+  check("too old is filtered out", filterLeads([lead("old", { seenAt: now - 20 * DAY })], DEFAULT_FILTERS, now).length === 0);
+  check("forced trade fills a lead with no trade", filterLeads([lead("t", { trade: null })], { ...DEFAULT_FILTERS, trade: "hvac" }, now)[0]?.trade === "hvac");
+  check("score 55 passes the default 50 floor", filterLeads([lead("s", { score: 55 })], DEFAULT_FILTERS, now).length === 1);
+  check("undo keeps a copy the client worked on", !copyIsUntouched({ status: "contacted", comment_sent_at: null, dm_sent_at: null }, false) && !copyIsUntouched({ status: "new", comment_sent_at: null, dm_sent_at: null }, true) && copyIsUntouched({ status: "new", comment_sent_at: null, dm_sent_at: null }, false));
+  check("day maths across month end", addDays("2026-12-31", 1) === "2027-01-01");
+}
+
+section("lib/lead-digest: leads with no post link are kept");
+{
+  const base: DigestLead = {
+    id: "1", bucket: "Date unknown", postedAt: null, score: 70, urgency: "high", category: "Roofing", location: "", phone: "",
+    estimatedValue: "", summary: "Roof leak", text: "My roof leaks", postUrl: "", profileUrl: "", platform: "nextdoor", author: "Ann",
+    source: sourceLabel("nextdoor", "Burnaby Heights"),
+  };
+  const csv = toCsv([base, { ...base, id: "2", postUrl: "https://example.com/p/2" }]);
+  const lines = csv.split("\r\n");
+  check("both rows in the sheet (header + 2)", lines.length === 3);
+  check("Source column present", lines[0].includes("Source"));
+  check("no-link row says where to find it", lines[1].includes("No direct link - find it in Nextdoor: Burnaby Heights"));
+  check("link row keeps its link", lines[2].includes("https://example.com/p/2"));
+  check("source label falls back to the platform", sourceLabel("facebook", null) === "Facebook" && sourceLabel("", null) === "Unknown source");
+}
+
+const DAY_MS_T = 86_400_000;
+// The whole road on the local fake Supabase (scripts/dev/fake-supabase.mjs):
+// 3 clients in 2 areas, hand out, scheduled day lands, undo keeps a worked lead.
+asyncChecks.push(
+  (async () => {
+    section("lead distribution end to end on the fake Supabase");
+    const modPath = "./dev/fake-supabase.mjs";
+    const fakeMod = (await import(modPath)) as {
+      createFake: (o?: Record<string, unknown>) => { listen: (p?: number) => Promise<number>; close: () => Promise<void> };
+      SERVICE_KEY: string;
+    };
+    const { createClient } = await import("@supabase/supabase-js");
+    const fake = fakeMod.createFake({});
+    const port = await fake.listen(0);
+    const sb = createClient(`http://127.0.0.1:${port}`, fakeMod.SERVICE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+    const saved = { admins: process.env.ADMIN_EMAILS, collectors: process.env.FLOOZY_COLLECTOR_USER_IDS };
+    process.env.ADMIN_EMAILS = "owner@oa.test";
+    delete process.env.FLOOZY_COLLECTOR_USER_IDS;
+    try {
+      const mk = async (email: string) => (await sb.auth.admin.createUser({ email, password: "x-pass-123", email_confirm: true })).data.user!.id;
+      const owner = await mk("owner@oa.test");
+      const rv = await mk("roof-van@oa.test");
+      const pv = await mk("plumb-van@oa.test");
+      const rc = await mk("roof-cgy@oa.test");
+      const ns = await mk("new-nosetup@oa.test");
+      const ins = async (t: string, rows: Record<string, unknown> | Record<string, unknown>[]) => {
+        const { data, error } = await sb.from(t).insert(rows).select("*");
+        if (error) throw new Error(`${t}: ${error.message}`);
+        return data as Record<string, unknown>[];
+      };
+      const [agent] = await ins("agents", { user_id: owner, name: "Contractor Scout", goal: "find jobs", location: "Metro Vancouver" });
+      const groups = await ins("groups", [
+        { user_id: owner, platform: "nextdoor", name: "Burnaby Heights", url: "https://nextdoor.com/g/bh" },
+        { user_id: owner, platform: "nextdoor", name: "Beltline Calgary", url: "https://nextdoor.com/g/bl" },
+      ]);
+      const texts = [
+        ["Roof leaking over the kitchen, need a roofer this week", 0, 72],
+        ["Missing shingles after the wind, who do you recommend for roof repair?", 0, 55],
+        ["Gutter and roof inspection before winter", 0, 64],
+        ["Toilet clogged and the drain backs up, plumber please", 0, 80],
+        ["Water heater leaking, need a plumber", 0, 58],
+        ["Roof leak in our townhouse, need a quote", 1, 66],
+        ["Flat roof repair, any roofer?", 1, 61],
+        ["Looking for a good dentist", 0, 70],
+      ] as const;
+      const leadIds: string[] = [];
+      for (const [i, [content, g, score]] of texts.entries()) {
+        const [post] = await ins("posts", { user_id: owner, group_id: groups[g].id, platform: "nextdoor", external_post_id: `x${i}`, author_name: `Neighbour ${i}`, raw_text: content });
+        const [opp] = await ins("opportunities", { user_id: owner, agent_id: agent.id, source_post_id: post.id, platform: "nextdoor", author_name: `Neighbour ${i}`, content, intent_score: score, urgency: "high", ai_summary: content, status: "new" });
+        leadIds.push(opp.id as string);
+      }
+      await ins("company_profiles", [
+        { user_id: rv, business_name: "Van Roofing", trades: ["roofing"] },
+        { user_id: pv, business_name: "Burnaby Plumbing", trades: ["plumbing"] },
+        { user_id: rc, business_name: "Calgary Roofs", trades: ["roofing"] },
+      ]);
+      await ins("client_service_areas", [
+        { user_id: rv, area_id: "metro-vancouver", cities: [] },
+        { user_id: pv, area_id: "metro-vancouver", cities: ["Burnaby", "Vancouver"] },
+        { user_id: rc, area_id: "calgary", cities: [] },
+      ]);
+      await ins("credit_transactions", [rv, pv, rc].map((u) => ({ user_id: u, amount: 300, balance_after: 300, reason: "trial_grant", created_at: new Date(Date.now() - DAY_MS_T).toISOString() })));
+
+      const overview = await loadClients(sb);
+      check("admin card: 4 clients, owner not counted", overview.counts.total === 4 && !overview.clients.some((c) => c.userId === owner));
+      check("admin card: 1 with no trade/area, 4 new in 24 h", overview.counts.missingSetup === 1 && overview.counts.new24h === 4);
+
+      const body = { filters: {}, settings: { perClientPerDay: 2, days: 2, maxClientsPerLead: 2 } };
+      const prep = await prepareDistribution(sb, body);
+      check("dentist post has no trade and is not handed out", !prep.plan.assignments.some((a) => a.leadId === leadIds[7]));
+      check("no-setup client is not picked by 'all matching'", !prep.chosen.some((c) => c.userId === ns));
+      const got = (u: string, day?: number) => prep.plan.assignments.filter((a) => a.userId === u && (day === undefined || a.day === day));
+      check("Van roofer: 2 today + the 3rd Burnaby roofing lead tomorrow", got(rv, 0).length === 2 && got(rv, 1).length === 1 && got(rv).every((a) => leadIds.indexOf(a.leadId) <= 2));
+      check("Burnaby plumber: the 2 plumbing leads today", got(pv, 0).length === 2 && got(pv).every((a) => [3, 4].includes(leadIds.indexOf(a.leadId))));
+      check("Calgary roofer: the 2 Calgary leads", got(rc, 0).length === 2 && got(rc).every((a) => [5, 6].includes(leadIds.indexOf(a.leadId))));
+
+      const res = await commitDistribution(sb, { plan: prep.plan, leads: prep.matching, filters: prep.filters, settings: prep.settings, admin: { id: owner, email: "owner@oa.test" } });
+      check("confirm: today's land now, the rest scheduled", res.delivered === 6 && res.scheduled === prep.plan.assignments.length - 6, JSON.stringify(res));
+      const { data: vanCopies } = await sb.from("opportunities").select("*").eq("user_id", rv);
+      check("copies are ordinary floozy rows in the client's own account", (vanCopies ?? []).length === 2 && (vanCopies ?? []).every((c) => c.source_kind === "floozy" && c.status === "new" && c.agent_id === null));
+      check("copy says where: 'Burnaby (from the group)' and the group", (vanCopies ?? []).every((c) => c.location_mentioned === "Burnaby (from the group)" && c.source_group_name === "Burnaby Heights"));
+      check("copy carries no draft written for the owner", (vanCopies ?? []).every((c) => !c.suggested_comment && !c.suggested_dm));
+      const { data: matches } = await sb.from("lead_matches").select("*").eq("user_id", rv);
+      check("lead_matches written so the matcher sees them", (matches ?? []).length === 2);
+
+      const again = await prepareDistribution(sb, { ...body, settings: { perClientPerDay: 2, days: 1, maxClientsPerLead: 2 } });
+      check("a second run today gives nothing: caps full", again.plan.assignments.length === 0);
+
+      const tomorrow = Date.now() + DAY_MS_T;
+      const due = await deliverDueAssignments(sb, { now: tomorrow });
+      check("tomorrow the hourly job lands the scheduled day", due.delivered === res.scheduled, JSON.stringify(due));
+
+      const { data: oneCopy } = await sb.from("opportunities").select("id").eq("user_id", pv).limit(1);
+      await sb.from("opportunities").update({ status: "contacted" }).eq("id", oneCopy![0].id);
+      const undo = await undoDistribution(sb, res.distributionId, { id: owner });
+      check("undo removes untouched copies and keeps the worked one", undo.kept === 1 && undo.removed === prep.plan.assignments.length - 1, JSON.stringify(undo));
+      const { data: left } = await sb.from("opportunities").select("id, user_id").eq("source_kind", "floozy");
+      check("after undo only the worked copy is left", (left ?? []).length === 1 && left![0].user_id === pv);
+      const { data: ownerLeads } = await sb.from("opportunities").select("id").eq("user_id", owner);
+      check("owner's own leads untouched", (ownerLeads ?? []).length === 8);
+      const batches = await recentBatches(sb);
+      check("batch log shows who and that it was undone", batches.length === 1 && batches[0].by === "owner@oa.test" && !!batches[0].undoneAt);
+    } finally {
+      if (saved.admins === undefined) delete process.env.ADMIN_EMAILS;
+      else process.env.ADMIN_EMAILS = saved.admins;
+      if (saved.collectors !== undefined) process.env.FLOOZY_COLLECTOR_USER_IDS = saved.collectors;
+      await fake.close();
+    }
+  })()
+);
 Promise.all(asyncChecks)
   .catch((err) => check("async checks finished", false, err instanceof Error ? err.message : String(err)))
   .then(() => {

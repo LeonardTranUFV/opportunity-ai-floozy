@@ -44,6 +44,8 @@ export interface Lead {
   profileUrl: string;
   platform: string;
   author: string;
+  /** Where it was found: the group or neighbourhood, else the platform. Never blank. */
+  source: string;
 }
 
 /**
@@ -66,7 +68,7 @@ export async function collectLeads(
   let query = sb
     .from("opportunities")
     .select(
-      "id,source_post_id,platform,author_name,author_profile_url,post_url,location_mentioned,phone_number,estimated_value,content,category,intent_score,urgency,ai_summary,created_at"
+      "id,source_post_id,platform,author_name,author_profile_url,post_url,location_mentioned,phone_number,estimated_value,content,category,intent_score,urgency,ai_summary,created_at,source_group_name"
     )
     .eq("user_id", opts.userId)
     .gte("intent_score", MIN_SCORE)
@@ -78,14 +80,22 @@ export async function collectLeads(
 
   // The post rows carry the two dates the buckets are decided by.
   const postIds = [...new Set((opps ?? []).map((o) => o.source_post_id).filter(Boolean))] as string[];
-  const posts = new Map<string, { posted_at: string | null; scraped_at: string }>();
+  const posts = new Map<string, { posted_at: string | null; scraped_at: string; group_id?: string | null }>();
   for (let i = 0; i < postIds.length; i += 200) {
     const { data, error: pErr } = await sb
       .from("posts")
-      .select("id,posted_at,scraped_at")
+      .select("id,posted_at,scraped_at,group_id")
       .in("id", postIds.slice(i, i + 200));
     if (pErr) throw new Error(pErr.message);
     for (const p of data ?? []) posts.set(p.id, p);
+  }
+  // The group's name is the "where" for a lead with no post link (most
+  // Nextdoor leads): the client can find the post by opening that group.
+  const groupIds = [...new Set([...posts.values()].map((p) => p.group_id).filter(Boolean))] as string[];
+  const groupNames = new Map<string, string>();
+  for (let i = 0; i < groupIds.length; i += 200) {
+    const { data } = await sb.from("groups").select("id,name").in("id", groupIds.slice(i, i + 200));
+    for (const g of data ?? []) groupNames.set(g.id as string, g.name as string);
   }
 
   const dated: Lead[] = [];
@@ -114,6 +124,11 @@ export async function collectLeads(
       profileUrl: o.author_profile_url ?? "",
       platform: o.platform ?? "",
       author: o.author_name ?? "",
+      source: sourceLabel(
+        o.platform ?? "",
+        (o as { source_group_name?: string | null }).source_group_name ??
+          (post?.group_id ? groupNames.get(post.group_id) ?? null : null)
+      ),
     };
 
     if (lead.postedAt) {
@@ -133,6 +148,19 @@ export async function collectLeads(
   );
 }
 
+/** "Nextdoor: Burnaby Heights", "Facebook", or "Unknown source". */
+export function sourceLabel(platform: string, groupName: string | null | undefined): string {
+  const p = platform ? platform.charAt(0).toUpperCase() + platform.slice(1) : "";
+  const g = groupName?.trim() ?? "";
+  if (p && g && g.toLowerCase() !== platform.toLowerCase()) return `${p}: ${g}`;
+  return p || g || "Unknown source";
+}
+
+/** The Post link cell: the link, or how to find the post when the platform gave none. */
+export function postLinkCell(l: Pick<Lead, "postUrl" | "source">): string {
+  return l.postUrl || `No direct link - find it in ${l.source}`;
+}
+
 /**
  * The columns, in the order a contractor reads them: how fresh, how good, who
  * and where, then how to reach them, then the evidence.
@@ -140,8 +168,10 @@ export async function collectLeads(
  * A missing value is left blank rather than dropping the lead. Phone is the
  * reason: people asking a Facebook group for a plumber almost never type their
  * number, so requiring one would throw away most of what the product finds.
- * The one thing a lead cannot be without is a link to the post, because
- * without it there is nothing to act on — those are dropped by `toCsv`.
+ * A lead with no link to the post is kept too (10 Dec 2026): Nextdoor gives
+ * none, and the rule that dropped them would have sent an empty sheet. The
+ * "Post link" cell says where to find it instead, and "Source" names the
+ * group or neighbourhood.
  */
 const COLUMNS = [
   "Freshness",
@@ -155,13 +185,14 @@ const COLUMNS = [
   "What they need",
   "Post text",
   "Post link",
+  "Source",
   "Profile link",
   "Platform",
   "Author",
 ] as const;
 
 export function toCsv(leads: Lead[]): string {
-  const rows = leads.filter((l) => l.postUrl).map((l) => [
+  const rows = leads.map((l) => [
     l.bucket,
     l.postedAt ? l.postedAt.toLocaleString("en-CA", { dateStyle: "medium", timeStyle: "short" }) : "",
     String(l.score),
@@ -172,7 +203,8 @@ export function toCsv(leads: Lead[]): string {
     l.estimatedValue,
     l.summary,
     l.text,
-    l.postUrl,
+    postLinkCell(l),
+    l.source,
     l.profileUrl,
     l.platform,
     l.author,
@@ -211,7 +243,7 @@ export function emailHtml(name: string, leads: Lead[]): string {
         `<tr><td>${esc(l.bucket)}</td><td>${l.score}</td>` +
         `<td>${esc(l.summary || l.text.slice(0, 140))}</td>` +
         `<td>${esc(l.location)}</td>` +
-        `<td>${l.postUrl ? `<a href="${esc(l.postUrl)}">open</a>` : ""}</td></tr>`
+        `<td>${l.postUrl ? `<a href="${esc(l.postUrl)}">open</a>` : esc(`in ${l.source}`)}</td></tr>`
     )
     .join("");
   return `<p>Hi ${esc(name)},</p>

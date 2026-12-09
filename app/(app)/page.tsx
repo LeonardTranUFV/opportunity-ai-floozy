@@ -12,6 +12,7 @@ import { isPrivacyMode, maskName } from "@/lib/privacy-mode"
 import { listSessions } from "@/lib/session-store"
 import { dedupeOpportunities } from "@/lib/dedupe-opportunities"
 import { countPostsByGroup } from "@/lib/post-counts"
+import { SetupNudge } from "@/components/setup-nudge"
 
 export const dynamic = "force-dynamic"
 
@@ -135,6 +136,8 @@ export default async function Home() {
         <h2 className="font-heading text-3xl font-bold tracking-tight">Today&apos;s Opportunities</h2>
         <p className="text-muted-foreground">Here is your daily AI digest.</p>
       </div>
+
+      <SetupNudge />
 
       <SetupChecklist state={setupState} />
 

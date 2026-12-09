@@ -207,6 +207,20 @@ for (const [id, name, table] of [
   }
 }
 
+// ── 0027: admin lead hand-outs (/admin/distribute). ───────────────────────
+// Placed here, away from 0026's block, so the waitlist branch merges cleanly.
+{
+  const [batches, rows] = await Promise.all([tableExists("lead_distributions"), tableExists("lead_assignments")]);
+  if (batches === true && rows === true) {
+    const { count } = await ask("lead_distributions", "select=id&limit=0");
+    record("0027", "lead distribution  ", "applied", `${count ?? "?"} batch(es) handed out`);
+  } else if (batches === false || rows === false) {
+    record("0027", "lead distribution  ", "missing", "/admin/distribute can preview but not send until this runs");
+  } else {
+    record("0027", "lead distribution  ", "unknown", "could not determine — unexpected response");
+  }
+}
+
 // ── 0024: the record of operator account switches. ────────────────────────
 {
   const exists = await tableExists("account_switches");

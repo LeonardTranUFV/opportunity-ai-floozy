@@ -17,6 +17,8 @@ import { platformMeta, PLATFORM_ORDER } from "@/lib/platform-meta"
 import { isExactPostUrl } from "@/lib/post-url"
 import { isPrivacyMode, maskName, maskPhone } from "@/lib/privacy-mode"
 import { dedupeOpportunities, opportunityKey } from "@/lib/dedupe-opportunities"
+import { inferPlace, locationLabel } from "@/lib/lead-distribution"
+import { SetupNudge } from "@/components/setup-nudge"
 
 export const dynamic = "force-dynamic"
 
@@ -138,7 +140,7 @@ export default async function OpportunitiesPage({
 
   let query = supabase
     .from("opportunities")
-    .select("*, agents(name), posts:source_post_id(posted_at, scraped_at)")
+    .select("*, agents(name), posts:source_post_id(posted_at, scraped_at, groups(name))")
     .order(readOrder.column, { ascending: readOrder.ascending })
     .order("created_at", { ascending: false })
     // PostgREST's own maximum for one request. Well above the hundred shown,
@@ -153,7 +155,7 @@ export default async function OpportunitiesPage({
   if (params.id) {
     query = supabase
       .from("opportunities")
-      .select("*, agents(name), posts:source_post_id(posted_at, scraped_at)")
+      .select("*, agents(name), posts:source_post_id(posted_at, scraped_at, groups(name))")
       .eq("id", params.id)
   } else {
     if (params.agent) query = query.eq("agent_id", params.agent)
@@ -255,6 +257,8 @@ export default async function OpportunitiesPage({
         </p>
       </div>
 
+      <SetupNudge />
+
       {params.id ? (
         <a
           href="/opportunities"
@@ -343,7 +347,7 @@ export default async function OpportunitiesPage({
             const confidence = Math.max(0, Math.min(100, opp.intent_score ?? 0))
             const agentName =
               opp.source_kind === "floozy"
-                ? `Found by Floozy${opp.source_group_name ? ` in ${opp.source_group_name}` : ""}`
+                ? `Found by Opportunity AI${opp.source_group_name ? ` in ${opp.source_group_name}` : ""}`
                 : ((opp.agents as unknown as { name: string } | null)?.name ?? "Unknown agent")
             const sourcePost = opp.posts as unknown as { posted_at: string | null; scraped_at: string | null } | null
             const age = postAge(sourcePost?.posted_at ?? null, sourcePost?.scraped_at ?? null)
@@ -417,7 +421,21 @@ export default async function OpportunitiesPage({
                         <MapPin className="h-3 w-3" />
                         Location
                       </span>
-                      <span>{opp.location_mentioned || "Not specified"}</span>
+                      <span>
+                        {opp.location_mentioned ||
+                          // Most Nextdoor posts never name the city; the neighbourhood group does.
+                          locationLabel(
+                            null,
+                            inferPlace({
+                              location: null,
+                              groupName:
+                                (opp.posts as unknown as { groups?: { name: string | null } | null } | null)?.groups?.name ??
+                                opp.source_group_name ??
+                                null,
+                            })
+                          ) ||
+                          "Not specified"}
+                      </span>
                     </div>
                     <div className="flex flex-col gap-0.5">
                       <span className="flex items-center gap-1 text-xs uppercase text-muted-foreground">
