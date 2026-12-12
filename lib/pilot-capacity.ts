@@ -1,3 +1,4 @@
+import { LEAD_COST } from "@/lib/pilot-plans";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { freeTrialBlocksSpending } from "@/lib/credits";
 import { isAdmin } from "@/lib/privileges";
@@ -8,12 +9,12 @@ export async function pilotLeadRemaining(db: SupabaseClient, userId: string): Pr
     const { data, error } = await db.rpc("pilot_lead_remaining", { p_user_id: userId });
     if (!error && Number.isSafeInteger(data) && data >= -1) {
       if (data <= 0) return data;
-      // Some migration versions return slots alone. Never spend on a
+      // The RPC returns slots. Never spend on a
       // subscriber who cannot afford the five-credit insert.
       const balance = await db.from("user_credits").select("balance").eq("user_id", userId).maybeSingle();
       const credits = balance.data?.balance;
-      if (balance.error || !Number.isSafeInteger(credits) || credits < 5) return 0;
-      return Math.min(data, Math.floor(credits / 5));
+      if (balance.error || !Number.isSafeInteger(credits) || credits < LEAD_COST) return 0;
+      return Math.min(data, Math.floor(credits / LEAD_COST));
     }
   } catch {
     // During rollout, distinguish an old account from an unavailable paid limit.

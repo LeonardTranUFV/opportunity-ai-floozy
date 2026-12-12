@@ -22,6 +22,7 @@ const PREVIEW = 8
 
 /** Per-action presentation. Keys match the `reason` written by lib/credits.ts. */
 const ACTIONS: Record<string, { label: string; icon: typeof Radar; tone: string }> = {
+  pilot_lead: { label: "New lead", icon: Radar, tone: "text-emerald-600 dark:text-emerald-400" },
   scan_batch: { label: "Post scan", icon: Radar, tone: "text-emerald-600 dark:text-emerald-400" },
   draft_generation: { label: "Outreach draft", icon: PenLine, tone: "text-violet-600 dark:text-violet-400" },
   agent_setup: { label: "AI agent setup", icon: Wand2, tone: "text-cyan-600 dark:text-cyan-400" },
@@ -171,7 +172,7 @@ export function CreditsPanel({
           <EmptyState
             icon={Gem}
             title="No credit activity yet"
-            description="Scans, drafts and group suggestions will appear here as they happen."
+            description="Leads, drafts and group suggestions will appear here as they happen."
           />
         ) : (
           <>

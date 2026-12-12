@@ -1,21 +1,6 @@
 import { PLAN_ALLOWANCES } from "@/lib/credits";
 
-/**
- * Credit packs: one-off top-ups bought on the plan page.
- *
- * ── PLACEHOLDER PRICES — Leo to confirm ────────────────────────────────────
- *
- * Nobody has set a pack price yet, so these are a first proposal, chosen so a
- * pack is always a little dearer per credit than the plan that includes them
- * (the plan is the commitment; the pack is the convenience):
- *
- *   monthly  $149 / 1000 credits ≈ 14.9¢  → pack 18¢
- *   weekly    $49 /  300 credits ≈ 16.3¢  → pack 20¢
- *   trial     nothing paid yet            → pack 25¢
- *
- * Change a number here and every quote, button and Stripe line item follows.
- * Nothing else in the codebase knows a pack price.
- */
+/** One-off CAD top-ups. Lead caps are independent of the credit balance. */
 export const PACK_CENTS_PER_CREDIT: Record<string, number> = {
   trial: 25,
   weekly: 20,

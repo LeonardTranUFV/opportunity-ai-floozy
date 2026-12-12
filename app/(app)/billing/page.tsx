@@ -1,3 +1,4 @@
+import { PILOT } from "@/lib/pilot-plans"
 import { Check, Gem, Sparkles, Clock, TriangleAlert, Radar, PenLine, Wand2, Search } from "lucide-react"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
@@ -42,7 +43,6 @@ export const dynamic = "force-dynamic"
 const PLAN_LABEL: Record<string, string> = { trial: "Free trial", weekly: "Weekly", monthly: "Monthly" }
 
 const CREDIT_USES = [
-  { icon: Radar, label: "Scan a batch of up to 100 posts", cost: CREDIT_COSTS.scanBatch },
   { icon: PenLine, label: "Draft or redraft one reply", cost: CREDIT_COSTS.draftGeneration },
   { icon: Wand2, label: "Set up an agent with AI", cost: CREDIT_COSTS.agentSetup },
   { icon: Sparkles, label: "AI shortlist of groups to join", cost: CREDIT_COSTS.groupRecommendations },
@@ -246,7 +246,7 @@ export default async function BillingPage(props: {
               <Gem className="size-4 text-brand" />
               Credits
             </CardTitle>
-            <CardDescription>Only AI actions cost credits. Sending a reply from your own account is free.</CardDescription>
+            <CardDescription>{isPaidPlan(plan) ? `Up to ${PILOT[plan].daily} new leads a day and ${PILOT[plan].leads} per billing period.` : "Weekly and Monthly charge 5 credits per new lead."} Sending a reply from your own account is free.</CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
             <div>
@@ -266,7 +266,7 @@ export default async function BillingPage(props: {
               </p>
             </div>
             <ul className="flex flex-col gap-1.5 text-sm">
-              {CREDIT_USES.map(({ icon: Icon, label, cost }) => (
+              {[isPaidPlan(plan) ? { icon: Radar, label: "New lead delivered", cost: CREDIT_COSTS.lead } : { icon: Radar, label: "Legacy scan of up to 100 posts", cost: CREDIT_COSTS.scanBatch }, ...CREDIT_USES].map(({ icon: Icon, label, cost }) => (
                 <li key={label} className="flex items-center justify-between gap-3">
                   <span className="flex items-center gap-2 text-muted-foreground">
                     <Icon className="size-3.5 shrink-0" />
@@ -287,7 +287,7 @@ export default async function BillingPage(props: {
         <CardHeader>
           <CardTitle>Buy more credits · CAD</CardTitle>
           <CardDescription>
-            Top up without changing your plan. Packs on the {planName.toLowerCase()} plan are {formatCad(packRate)} a
+            Extra credits do not increase lead limits. Packs on the {planName.toLowerCase()} plan are {formatCad(packRate)} a
             credit{plan !== "monthly" ? " — the monthly plan gets the cheapest packs" : ""}.
           </CardDescription>
         </CardHeader>

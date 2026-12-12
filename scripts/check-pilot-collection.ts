@@ -1,3 +1,4 @@
+import { draftBudget, PILOT, LEAD_COST, DRAFT_COST } from "../lib/pilot-plans";
 import assert from "node:assert/strict";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { pilotLeadRemaining } from "../lib/pilot-capacity";
@@ -103,3 +104,8 @@ async function check() {
 }
 
 check().catch((error) => { console.error(error); process.exitCode = 1; });
+
+assert.equal(draftBudget("monthly"), 300);
+assert.equal(draftBudget("weekly"), 75);
+assert.equal(PILOT.monthly.credits, 100 * LEAD_COST + 300 * DRAFT_COST);
+assert.equal(PILOT.weekly.credits, 20 * LEAD_COST + 75 * DRAFT_COST);

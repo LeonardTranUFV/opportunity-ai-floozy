@@ -1,3 +1,4 @@
+import { PILOT, draftBudget } from "@/lib/pilot-plans"
 import { ArrowRight, Check, Plus } from "lucide-react"
 import { CARD_TRIAL_DAYS, PLAN_PRICES, type PaidPlan } from "@/lib/card-trial"
 import { formatCad, packRateFor, planCentsPerCredit } from "@/lib/credit-packs"
@@ -82,15 +83,16 @@ export function PlanOptions({ actions, current, eligible, trialInfo, unavailable
                 <p className={styles.terms}>{action.terms}</p>
               </> : <button className={styles.cta} disabled style={{opacity:.6}}>Checkout unavailable</button>}
               <ul>{[
+                "Up to " + PILOT[id].daily + " leads a day · " + PILOT[id].leads + " per " + price.interval,
                 count(PLAN_ALLOWANCES[id]) + " credits per " + price.interval,
+                "Room for " + draftBudget(id) + " AI drafts at the lead limit¹",
                 "Monitor up to " + ACTIVE_SOURCE_LIMITS[id] + " groups",
                 "Scan up to " + count(SCAN_POST_LIMITS[id]) + " posts per run",
-                "Up to " + highlightLimit(id) + " highlights per morning email",
-                "AI replies you can edit before sending",
               ].map(item => <li key={item}><Check size={16} aria-hidden/>{item}</li>)}</ul>
             </article>
           })}
         </div>
+        <p className="mt-5 text-center text-sm text-zinc-300">¹ Each new lead uses {CREDIT_COSTS.lead} credits. Each AI draft or rewrite uses {CREDIT_COSTS.draftGeneration}. Other tools share your balance. Local demand varies.</p>
         <div className={styles.links}>
           <a href="#comparison">Compare all features</a>
           {current ? <a href="#account">Your plan and credits</a> : <a href="/scan">Try a free local scan</a>}
@@ -101,30 +103,30 @@ export function PlanOptions({ actions, current, eligible, trialInfo, unavailable
   )
 }
 
-const rows = ["Price (USD)", "Morning highlights", "Credits", "Groups at once", "Posts per run", "AI drafts", "Cost per included credit (USD)", "Top-up per credit (CAD)"]
+const rows = ["Price (USD)", "Daily lead limit", "Leads per billing period", "Morning highlights", "Credits", "Groups at once", "Posts per run", "AI drafts", "Cost per included credit (USD)", "Top-up per credit (CAD)"]
 export function PlanDetails({ trialInfo, cancellationInfo, subscribed }: Pick<Props,"trialInfo"|"cancellationInfo"> & {subscribed?: boolean}) {
   const plans = ids.map(id => ({id, name: id === "weekly" ? "Weekly" : "Monthly"}))
   const columns = ids.map(id => [
-    PLAN_PRICES[id].short, "Up to " + highlightLimit(id), count(PLAN_ALLOWANCES[id]) + "/" + PLAN_PRICES[id].interval,
+    PLAN_PRICES[id].short, PILOT[id].daily, PILOT[id].leads, "Up to " + highlightLimit(id), count(PLAN_ALLOWANCES[id]) + "/" + PLAN_PRICES[id].interval,
     ACTIVE_SOURCE_LIMITS[id], count(SCAN_POST_LIMITS[id]), "Yes", planCentsPerCredit(id)?.toFixed(1) + "¢", formatCad(packRateFor(id)),
   ])
   const questions = [
     ["How does the free trial work?", trialInfo],
-    ["What uses credits?", `Scanning up to 100 posts costs ${CREDIT_COSTS.scanBatch} credits per batch. Each AI draft or rewrite uses ${CREDIT_COSTS.draftGeneration} credit. Sending a reply yourself is free. Unused credits roll over while your subscription stays active.`],
-    ["How many leads will I get?", "Volume depends on local demand. Set up Lead Delivery to get a morning email when there are new matches. Weekly highlights up to three and Monthly up to five. The spreadsheet includes all qualifying matches. Credits pay for AI actions, so one credit does not equal one lead."],
+    ["What uses credits?", `On Weekly and Monthly, each unique lead delivered costs ${CREDIT_COSTS.lead} credits. A scan with no new matches costs nothing. Each AI draft or rewrite uses ${CREDIT_COSTS.draftGeneration} credit. Sending a reply yourself is free. Unused credits roll over while your subscription stays active.`],
+    ["How many leads will I get?", "Weekly allows up to 3 new leads a day and 20 per week. Monthly allows up to 5 a day and 100 per month. Days reset at midnight UTC. Top-ups do not raise these limits. Availability depends on local demand."],
     ["Do I need to connect my accounts?", "You can run a free scan without connecting anything. To monitor your own Facebook, LinkedIn, Nextdoor or X sources, sign in to the platforms you want to use."],
     ["How do I cancel?", cancellationInfo],
   ]
 
   return (
     <div className="space-y-12">
-      <UsageEstimate subscribed={subscribed} weekly={PLAN_ALLOWANCES.weekly} monthly={PLAN_ALLOWANCES.monthly} batch={CREDIT_COSTS.scanBatch} draft={CREDIT_COSTS.draftGeneration}/>
+      <UsageEstimate subscribed={subscribed} />
       <section id="comparison" className="scroll-mt-6">
         <h2 className="font-heading text-2xl font-bold tracking-tight">Compare plans</h2>
         <p className="mt-2 max-w-3xl text-sm leading-relaxed">
           Four weekly payments total {amount(fourWeeks)} and include {count(PLAN_ALLOWANCES.weekly * 4)} credits.
           One monthly payment is {amount(monthly.cents)} for {count(PLAN_ALLOWANCES.monthly)} credits.
-          You save {amount(saving)} and get {PLAN_ALLOWANCES.weekly * 4 - PLAN_ALLOWANCES.monthly} fewer credits.
+          You save {amount(saving)} and get {PLAN_ALLOWANCES.monthly - PLAN_ALLOWANCES.weekly * 4} more credits.
         </p>
         <table aria-label="Plan prices and limits" className="mt-5 w-full table-fixed text-center text-xs sm:text-sm">
           <thead>

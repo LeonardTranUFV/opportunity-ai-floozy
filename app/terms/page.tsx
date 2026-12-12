@@ -116,8 +116,7 @@ export default function TermsPage() {
             Paid plans are billed in advance, every week or every month depending on the plan you choose,
             at the price shown when you subscribe. New subscriptions are $49 USD per week or $149 USD per month.
             One-time credit packs are priced in Canadian dollars (CAD). Each plan includes an allowance of
-            usage credits for each billing period, which are consumed by AI-driven actions (scanning posts,
-            generating outreach drafts). Unused credits roll over while your subscription remains active.
+            usage credits for each billing period, with 175 credits on Weekly and 800 on Monthly. A new lead costs 5 credits and a draft or rewrite costs 1. Other tools use the same balance. Weekly allows up to 3 new leads per UTC day and 20 per billing period. Monthly allows up to 5 per UTC day and 100 per billing period. Lead volume depends on demand. Buying extra credits does not increase those limits. Unused credits roll over while your subscription remains active.
             If you exhaust your credits, AI-driven actions pause until your next billing period or until
             you add more credits.
           </p>

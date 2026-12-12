@@ -1,3 +1,4 @@
+import { PILOT, DRAFT_COST, LEAD_COST } from "@/lib/pilot-plans";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { FREE_PLAN, getPlan } from "@/lib/entitlement";
@@ -28,13 +29,11 @@ function creditWriter(): SupabaseClient {
   return createAdminClient() as unknown as SupabaseClient;
 }
 
-// 1 credit ~= $0.015 real AI cost (see FLOOZY_OPPORTUNITY_AI_BUSINESS_PLAN.md
-// for the measured per-call costs this is based on). Only AI-driven actions
-// cost credits — sending a comment/DM is free since that's the customer's
-// own connected account, no AI call involved.
+// Product credits are distinct from provider token usage.
 export const CREDIT_COSTS = {
+  lead: LEAD_COST,
   scanBatch: 2, // evaluating up to 100 posts in one Gemini call
-  draftGeneration: 1, // generate or regenerate an outreach draft
+  draftGeneration: DRAFT_COST, // generate or regenerate an outreach draft
   agentSetup: 1, // one-time AI-enhanced agent setup
   groupRecommendations: 1, // AI shortlist of which groups to go join
   // Live Facebook search: drives a real browser session rather than an API,
@@ -52,16 +51,8 @@ export const PLAN_ALLOWANCES: Record<string, number> = {
   // of credits mid-evaluation costs far more than that in feedback.
   trial: 50,
 
-  // The two live plans, keyed by the names the Stripe webhook writes.
-  //
-  // Weekly is $49 and monthly $149, so weekly costs roughly $212 a month —
-  // more, which is what paying for flexibility rather than committing buys.
-  // The allowances follow that: 300 a week is about 1,290 a month against the
-  // monthly plan's 1,000, so the per-credit price stays slightly better for
-  // the customer who commits. Neither is a different product; see
-  // lib/entitlement.ts.
-  weekly: 300,
-  monthly: 1000,
+  weekly: PILOT.weekly.credits,
+  monthly: PILOT.monthly.credits,
 };
 
 export class InsufficientCreditsError extends Error {
