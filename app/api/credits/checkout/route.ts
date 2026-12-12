@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getPlan } from "@/lib/entitlement";
 import { isPackSize, packQuote, packsEnabled, PACK_CURRENCY } from "@/lib/credit-packs";
 import { rateLimit, tooManyRequests, LIMITS } from "@/lib/rate-limit";
+import { stripeApiBase } from "@/lib/stripe";
 import { siteUrl } from "@/lib/site-url";
 import { isSwitchedInto } from "@/lib/account-switch-server";
 
@@ -35,9 +36,10 @@ import { isSwitchedInto } from "@/lib/account-switch-server";
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
-  if (!packsEnabled()) {
+  const key = process.env.STRIPE_SECRET_KEY?.trim();
+  if (!packsEnabled() || !key) {
     return NextResponse.json(
-      { error: "Credit packs aren't switched on for this deployment yet." },
+      { error: "Online top-ups are unavailable. Contact Floozy for help with a credit pack." },
       { status: 503 }
     );
   }
@@ -47,7 +49,7 @@ export async function POST(request: Request) {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) {
-    return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
+    return NextResponse.json({ error: "Sign in again to buy credits." }, { status: 401 });
   }
 
   if (await isSwitchedInto(user.id)) {
@@ -58,8 +60,9 @@ export async function POST(request: Request) {
   if (!rl.allowed) return tooManyRequests(rl, "checkouts");
 
   let credits: unknown;
+  let expectedTotalCents: unknown;
   try {
-    ({ credits } = await request.json());
+    ({ credits, expectedTotalCents } = await request.json());
   } catch {
     return NextResponse.json({ error: "Malformed request." }, { status: 400 });
   }
@@ -70,9 +73,21 @@ export async function POST(request: Request) {
   const plan = await getPlan(supabase, user.id);
   const quote = packQuote(plan, credits);
 
+  // The browser can veto a changed price, but only the server sets it.
+  if (expectedTotalCents !== undefined && expectedTotalCents !== quote.totalCents) {
+    return NextResponse.json(
+      { error: "Your pack price has changed. Refresh this page to see the new total." },
+      { status: 409 }
+    );
+  }
+
   // Stripe's API is form-encoded, with bracket notation for nested fields.
   const params = new URLSearchParams();
   params.set("mode", "payment");
+  // The pack webhook only grants paid checkout.session.completed events.
+  // Keep delayed methods off until it also handles async_payment_succeeded.
+  params.set("allowed_payment_method_types[0]", "card");
+  params.set("integration_identifier", "opportunity_credit_packs_acielztu");
   params.set("client_reference_id", user.id);
   if (user.email) params.set("customer_email", user.email);
   params.set("metadata[credits]", String(quote.credits));
@@ -89,28 +104,33 @@ export async function POST(request: Request) {
   params.set("success_url", `${siteUrl()}/billing?purchased=${quote.credits}`);
   params.set("cancel_url", `${siteUrl()}/billing`);
 
-  const res = await fetch("https://api.stripe.com/v1/checkout/sessions", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${process.env.STRIPE_SECRET_KEY}`,
-      "Content-Type": "application/x-www-form-urlencoded",
-      // Stripe attaches the session to this key so a retried click doesn't
-      // open two checkouts for one intent.
-      "Idempotency-Key": `pack:${user.id}:${quote.credits}:${Math.floor(Date.now() / 60_000)}`,
-    },
-    body: params.toString(),
-  });
-
-  const session = (await res.json().catch(() => ({}))) as { url?: string; error?: { message?: string } };
-  if (!res.ok || !session.url) {
-    // Stripe's message is for the log, not the customer — it names keys,
-    // modes and parameters that mean nothing on a phone.
-    console.error("[stripe] checkout session failed:", session.error?.message ?? res.status);
-    return NextResponse.json(
-      { error: "Couldn't start checkout right now. Try again in a minute." },
-      { status: 502 }
-    );
+  try {
+    const res = await fetch(`${stripeApiBase()}/checkout/sessions`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${key}`,
+        "Stripe-Version": "2026-11-18.endive",
+        "Content-Type": "application/x-www-form-urlencoded",
+        // Retries within the same minute share a session for this quote.
+        "Idempotency-Key": `pack:${user.id}:${plan}:${quote.credits}:${quote.totalCents}:${Math.floor(Date.now() / 60_000)}`,
+      },
+      body: params.toString(),
+      signal: AbortSignal.timeout(10_000),
+      redirect: "error",
+    });
+    if (res.ok) {
+      const session = await res.json();
+      if (typeof session?.url === "string" && session.url.startsWith("https://checkout.stripe.com/")) {
+        return NextResponse.json({ url: session.url });
+      }
+    }
+    // Provider error bodies can include sensitive details.
+    console.error("[stripe] Credit pack checkout failed", res.status);
+  } catch {
+    console.error("[stripe] Credit pack checkout unavailable or invalid response");
   }
-
-  return NextResponse.json({ url: session.url });
+  return NextResponse.json(
+    { error: "Couldn't open Stripe Checkout. Try again in a minute." },
+    { status: 502 }
+  );
 }
