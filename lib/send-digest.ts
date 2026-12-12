@@ -1,3 +1,4 @@
+import { getPlan } from "@/lib/entitlement";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { collectLeads, toCsv, emailHtml, countBuckets, localParts } from "@/lib/lead-digest";
 import { sendMail } from "@/lib/mailer";
@@ -72,7 +73,7 @@ export async function sendDigest(
   await sendMail({
     to: r.email,
     subject: `${leads.length} new lead${leads.length === 1 ? "" : "s"} for ${r.name} — ${today}`,
-    html: emailHtml(r.name, leads),
+    html: emailHtml(r.name, leads, await getPlan(admin, r.user_id)),
     attachments: [
       { filename: `leads-${today}.csv`, content: toCsv(leads), contentType: "text/csv; charset=utf-8" },
     ],

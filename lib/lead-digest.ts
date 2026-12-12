@@ -203,9 +203,14 @@ export function countBuckets(leads: Lead[]): string {
 const esc = (s: string) =>
   s.replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]!);
 
-export function emailHtml(name: string, leads: Lead[]): string {
+/** Keep the full attachment and the previous preview for legacy recipients. */
+export function highlightLimit(plan: string): number {
+  return plan === "weekly" ? 3 : plan === "monthly" ? 5 : 15;
+}
+
+export function emailHtml(name: string, leads: Lead[], plan = "legacy"): string {
   const rows = leads
-    .slice(0, 15)
+    .slice(0, highlightLimit(plan))
     .map(
       (l) =>
         `<tr><td>${esc(l.bucket)}</td><td>${l.score}</td>` +
@@ -216,7 +221,7 @@ export function emailHtml(name: string, leads: Lead[]): string {
     .join("");
   return `<p>Hi ${esc(name)},</p>
 <p>${leads.length} new lead${leads.length === 1 ? "" : "s"} this morning (${esc(countBuckets(leads))}).
-Top ones below; all of them are in the attached spreadsheet, with the post link, the profile link and a phone number where one was given.</p>
+Start with the matches below. The attached spreadsheet includes every lead, with the post link, the profile link and a phone number where one was given.</p>
 <table border="1" cellpadding="6" cellspacing="0" style="border-collapse:collapse;font-family:sans-serif;font-size:13px">
 <tr><th>When</th><th>Score</th><th>What they need</th><th>Where</th><th>Post</th></tr>${rows}</table>
 <p style="color:#666;font-size:12px">"Date unknown" means the platform didn't show when it was posted; we first saw it in the last ${UNDATED_SEEN_DAYS} days.</p>`;

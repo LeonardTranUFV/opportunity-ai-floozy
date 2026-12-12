@@ -27,7 +27,8 @@ import { stripeApiBase } from "@/lib/stripe";
  *
  * Setup: Stripe Dashboard → Developers → Webhooks → add endpoint
  *   https://app.floozy.ca/api/webhooks/stripe
- * subscribed to checkout.session.completed, customer.subscription.updated and
+ * subscribed to checkout.session.completed, checkout.session.async_payment_succeeded,
+ * customer.subscription.updated and
  * customer.subscription.deleted. Then put its signing secret in Vercel as
  * STRIPE_WEBHOOK_SECRET.
  */
@@ -173,7 +174,8 @@ export async function POST(request: Request) {
   const admin = createAdminClient();
 
   try {
-    if (event.type === "checkout.session.completed") {
+    if (event.type === "checkout.session.completed" ||
+        (event.type === "checkout.session.async_payment_succeeded" && object.mode === "payment")) {
       // The one moment the Supabase user id is present. Every later event
       // arrives with Stripe ids only, which is why the row is created here.
       const userId = object.client_reference_id as string | null;

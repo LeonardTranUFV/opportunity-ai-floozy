@@ -23,6 +23,7 @@ async function check() {
     NEXT_PUBLIC_SITE_URL: "https://app.example.invalid",
     SESSION_ENCRYPTION_KEY: randomBytes(32).toString("base64"),
     STRIPE_SECRET_KEY: "",
+    STRIPE_WEBHOOK_SECRET: "",
     STRIPE_API_BASE: "",
   })
   const session = JSON.stringify({
@@ -55,6 +56,8 @@ async function check() {
   const selection = { credits: 500, expectedTotalCents: 9000 }
   assert.equal((await post(selection)).status, 503)
   process.env.STRIPE_SECRET_KEY = "fixture"
+  assert.equal((await post(selection)).status, 503)
+  process.env.STRIPE_WEBHOOK_SECRET = "fixture"
   signedIn = false
   assert.equal((await post(selection)).status, 401)
   signedIn = true

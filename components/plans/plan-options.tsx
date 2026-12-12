@@ -5,6 +5,8 @@ import { CREDIT_COSTS, PLAN_ALLOWANCES } from "@/lib/credits"
 import { ACTIVE_SOURCE_LIMITS, SCAN_POST_LIMITS } from "@/lib/entitlement"
 import { FREE_TRIAL_DAYS } from "@/lib/free-trial"
 import { PlanFinder } from "./plan-finder"
+import { UsageEstimate } from "./usage-estimate"
+import { highlightLimit } from "@/lib/lead-digest"
 
 type PlanId = PaidPlan | "trial" | "scan"
 
@@ -83,6 +85,7 @@ function paidPlan(id: PaidPlan, action?: Action): Plan {
       ? "Fill a gap in your schedule and decide each week whether to keep going."
       : "Cover more areas with unlimited agents and priority setup help.",
     features: [
+      `Up to ${highlightLimit(id)} highlights per morning email`,
       `${count(PLAN_ALLOWANCES[id])} credits per ${price.interval}`,
       `Monitor up to ${groups[id]} groups`,
       `Scan up to ${count(SCAN_POST_LIMITS[id])} posts per run`,
@@ -138,10 +141,11 @@ function PlanContent({ plan, current, trialEnded }: { plan: Plan; current: boole
 
 function comparison(plan: Plan) {
   const { id, price } = plan
-  if (id === "scan") return ["Free", "None needed", "–", "90-day preview", "No", "–", "–"]
+  if (id === "scan") return ["Free", "–", "None needed", "–", "90-day preview", "No", "–", "–"]
   const rate = planCentsPerCredit(id)
   return [
     id === "trial" ? "Free" : `${price}/${PLAN_PRICES[id].interval}`,
+    id === "trial" ? "Preview" : `Up to ${highlightLimit(id)}`,
     `${count(PLAN_ALLOWANCES[id])}${id === "trial" ? " once" : `/${PLAN_PRICES[id].interval}`}`,
     groups[id],
     count(SCAN_POST_LIMITS[id]),
@@ -151,7 +155,7 @@ function comparison(plan: Plan) {
   ]
 }
 
-const rows = ["Price (CAD)", "Credits", "Groups at once", "Posts per run", "AI drafts", "Cost per included credit", "Top-up per credit"]
+const rows = ["Price (CAD)", "Morning highlights", "Credits", "Groups at once", "Posts per run", "AI drafts", "Cost per included credit", "Top-up per credit"]
 
 export function PlanOptions({ actions, current, trialEnded, firstCard, trialInfo, cancellationInfo }: Props) {
   const plans = [paidPlan("weekly", actions.weekly), paidPlan("monthly", actions.monthly)]
@@ -167,7 +171,7 @@ export function PlanOptions({ actions, current, trialEnded, firstCard, trialInfo
   const questions = [
     ["How does the free trial work?", trialInfo],
     ["What uses credits?", `Scanning up to 100 posts costs ${CREDIT_COSTS.scanBatch} credits per batch. Each AI draft or rewrite uses ${CREDIT_COSTS.draftGeneration} credit. Sending a reply yourself is free. Unused credits roll over while your subscription stays active.`],
-    ["How many leads will I get?", "It depends on your trade, area and the requests people post. The group and scan limits describe how much you can search. There’s no guaranteed number of leads or bookings."],
+    ["How many leads will I get?", "Volume depends on local demand. Set up Lead Delivery to get a morning email when there are new matches. Weekly highlights up to three and Monthly up to five. The spreadsheet includes all qualifying matches. Credits pay for AI actions, so one credit does not equal one lead."],
     ["Do I need to connect my accounts?", "You can run a free scan without connecting anything. To monitor your own Facebook, LinkedIn, Nextdoor or X sources, sign in to the platforms you want to use."],
     ["How do I cancel?", cancellationInfo],
   ]
@@ -182,6 +186,7 @@ export function PlanOptions({ actions, current, trialEnded, firstCard, trialInfo
           content: <PlanContent plan={plan} current={current === plan.id} trialEnded={plan.id === "trial" && trialEnded} />,
         }))}
       />
+      <UsageEstimate weekly={PLAN_ALLOWANCES.weekly} monthly={PLAN_ALLOWANCES.monthly} batch={CREDIT_COSTS.scanBatch} draft={CREDIT_COSTS.draftGeneration}/>
       <section id="comparison" className="scroll-mt-6">
         <h2 className="font-heading text-2xl font-bold tracking-tight">Compare plans</h2>
         <p className="mt-2 max-w-3xl text-sm leading-relaxed">

@@ -26,7 +26,7 @@ function PackRequest({ credits, planLabel }: { credits: string; planLabel: strin
     <div className="flex flex-col gap-3 text-sm">
       <p>
         Online top-ups are unavailable. Send this request to your Floozy contact for help with a pack, or{" "}
-        <a className="font-medium underline underline-offset-4" href="/pricing">compare plans</a>.
+        <a className="font-medium underline underline-offset-4" href="#pricing">compare plans</a>.
       </p>
       <div className="flex flex-col gap-3 rounded-xl border bg-muted/40 p-4 sm:flex-row sm:items-center">
         <p className="flex-1 select-all">{request}</p>
