@@ -614,6 +614,8 @@ asyncChecks.push(
     const A = "00000000-0000-0000-0000-00000000000a";
     type Row = Record<string, unknown>;
     const tables: Record<string, Row[]> = {
+      company_profiles: [{ user_id: "recipient", trades: ["roofing"] }],
+      client_service_areas: [{ user_id: "recipient", area_id: "metro-vancouver" }],
       collector_runs: [{ source: "apify", items: 990, started_at: new Date().toISOString() }],
       groups: [
         { id: "g1", user_id: A, platform: "facebook", name: "Pub 1", url: "https://www.facebook.com/groups/1", area_id: "metro-vancouver", last_scraped_at: null, owner_kind: "floozy", access: "public", active: true },
@@ -623,12 +625,14 @@ asyncChecks.push(
       posts: [],
     };
     const fake = {
+      rpc: () => ({ data: 2 }),
       from(table: string) {
         const filters: ((r: Row) => boolean)[] = [];
         let op = "select";
         let payload: unknown = null;
         let opts: { ignoreDuplicates?: boolean } = {};
         const b = {
+          maybeSingle: () => ({ data: { balance: 20 } }),
           select: () => b,
           eq: (c: string, v: unknown) => (filters.push((r) => r[c] === v), b),
           in: (c: string, vs: unknown[]) => (filters.push((r) => vs.includes(r[c])), b),
@@ -825,6 +829,7 @@ asyncChecks.push(
     };
     let nextId = 1;
     const fake = {
+      rpc: () => ({ data: -1 }),
       from(table: string) {
         const filters: ((r: Row) => boolean)[] = [];
         let op = "select";
