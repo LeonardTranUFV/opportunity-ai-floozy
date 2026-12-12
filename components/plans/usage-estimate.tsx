@@ -3,9 +3,9 @@
 import { useState } from "react"
 import { ArrowUpRight } from "lucide-react"
 
-type Props = { weekly: number; monthly: number; batch: number; draft: number }
+type Props = { subscribed?: boolean; weekly: number; monthly: number; batch: number; draft: number }
 
-export function UsageEstimate({ weekly, monthly, batch, draft }: Props) {
+export function UsageEstimate({ subscribed, weekly, monthly, batch, draft }: Props) {
   const [batches, setBatches] = useState(4)
   const [drafts, setDrafts] = useState(5)
   const [days, setDays] = useState(30)
@@ -42,7 +42,7 @@ export function UsageEstimate({ weekly, monthly, batch, draft }: Props) {
             <span key={i} className={`h-4 flex-1 rounded-xs motion-safe:transition-colors ${i < total/allowance*24 ? left < 0 ? "bg-amber-300" : "bg-[#74f5cf]" : "bg-white/15"}`}/>)}</div>
           <p className="text-sm">{left >= 0 ? left + " credits left" : (-left) + " extra credits needed"} on {plan}.</p>
         </div>
-        <a href={"#plan-" + plan.toLowerCase()} className="mt-5 inline-flex items-center gap-1 text-sm font-semibold text-[#74f5cf] hover:underline">Review {plan} <ArrowUpRight size={16}/></a>
+        <a href={subscribed ? "#comparison" : "#plan-" + plan.toLowerCase()} className="mt-5 inline-flex items-center gap-1 text-sm font-semibold text-[#74f5cf] hover:underline">Review {plan} <ArrowUpRight size={16}/></a>
       </div>
     </section>
   )

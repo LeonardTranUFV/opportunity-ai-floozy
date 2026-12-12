@@ -1,3 +1,4 @@
+import { OfferStrip } from "@/components/plans/plan-options"
 import { localReview } from "@/lib/local-review"
 import Link from "next/link"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -147,6 +148,9 @@ export default async function Home() {
 
   return (
     <div className="mx-auto flex max-w-7xl flex-col gap-4 [overflow-wrap:anywhere] sm:gap-5">
+      {subscription?.state === "free" && (
+        <div className="overflow-hidden rounded-xl"><OfferStrip dashboard /></div>
+      )}
       {leadsError ? (
         <div role="alert" className="rounded-xl bg-card p-5 ring-1 ring-border">
           We couldn’t load your leads. <Link href="/opportunities" className="underline">Open opportunities</Link>

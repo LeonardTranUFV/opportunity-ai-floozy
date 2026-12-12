@@ -1,7 +1,7 @@
 import { Check, Gem, Sparkles, Clock, TriangleAlert, Radar, PenLine, Wand2, Search } from "lucide-react"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
-import { PlanOptions } from "@/components/plans/plan-options"
+import { PlanOptions, PlanDetails } from "@/components/plans/plan-options"
 import { createClient } from "@/lib/supabase/server"
 import { getSubscriptionSummary, getPlan, getSourceCapacity } from "@/lib/entitlement"
 import { PLAN_ALLOWANCES, CREDIT_COSTS } from "@/lib/credits"
@@ -19,6 +19,7 @@ import {
   isPaidPlan,
   renewalSentence,
   stripeApiReady,
+  subscriptionCheckoutReady,
   trialOffer,
   type TrialOffer,
 } from "@/lib/card-trial"
@@ -36,21 +37,7 @@ const CHECKOUT_NOTICES: Record<string, string> = {
 
 export const dynamic = "force-dynamic"
 
-/**
- * The plan page for someone already signed in.
- *
- * Until this existed, every "Upgrade" and every click on the credit bar led
- * to /pricing — the public funnel, with "See the leads before your
- * competitors even look" and a "Run my free scan" button — shown to a
- * customer who had already run the scan, made the account, and possibly
- * paid. What they wanted was three things: what plan am I on, how many
- * credits do I have, and how do I get more. This page answers those in that
- * order and nothing else.
- *
- * Plans still check out through the payment links in /api/checkout; packs go
- * through /api/credits/checkout. Prices shown here are display copies of the
- * ones on /pricing and in Stripe — change them there first.
- */
+// Show plans first for prospects and account controls first for subscribers.
 
 const PLAN_LABEL: Record<string, string> = { trial: "Free trial", weekly: "Weekly", monthly: "Monthly" }
 
@@ -65,7 +52,7 @@ const CREDIT_USES = [
 export default async function BillingPage(props: {
   searchParams: Promise<{ purchased?: string; started?: string; checkout?: string; trial?: string }>
 }) {
-  const { purchased, started, checkout, trial } = await props.searchParams
+  const { purchased, started, checkout } = await props.searchParams
   const supabase = await createClient()
   const {
     data: { user },
@@ -84,6 +71,7 @@ export default async function BillingPage(props: {
       .maybeSingle(),
   ])
 
+  const checkoutReady = subscriptionCheckoutReady()
   const apiReady = stripeApiReady()
   const subscriptionId = (subRow.data?.stripe_subscription_id as string | null | undefined) ?? null
   const customerId = (subRow.data?.stripe_customer_id as string | null | undefined) ?? null
@@ -105,29 +93,17 @@ export default async function BillingPage(props: {
     cardRequired: !!ft?.cardRequired,
     noCardTrial: ft && !ft.cardRequired ? { endsAt: ft.endsAt } : null,
   })
-  const ctaLabel = (name: string) =>
-    !apiReady
-      ? `Choose ${name.toLowerCase()}`
-      : offer.kind === "days"
-        ? `Start ${offer.days}-day free trial`
-        : offer.kind === "until"
-          ? `Add card · free until ${formatDate(offer.end)}`
-          : `Choose ${name.toLowerCase()}`
   const paying = subscription.state === "trialing" || subscription.state === "active" || subscription.state === "past_due"
-  const fromSocial = user.user_metadata?.oa_funnel === "start"
   const planAction = (id: PaidPlan) => {
-    if (paying || id === plan || (fromSocial && !apiReady)) return undefined
+    if (paying || id === plan || !checkoutReady) return undefined
     return {
-      label: ctaLabel(id),
-      href: `/api/checkout?plan=${id}${apiReady && offer.kind === "days" ? "&offer=7days" : ""}`,
-      terms: apiReady
-        ? renewalSentence(id, offer, formatDate)
-        : `3 days free after adding a card, then ${PLAN_PRICES[id].long} automatically until cancelled. Cancel using your Stripe email before the trial ends to avoid a charge.`,
+      label: offer.kind === "days" ? "Start 7-day free trial" : offer.kind === "until" ? "Add card" : "Choose " + id,
+      href: "/api/checkout?plan=" + id + (offer.kind === "days" ? "&offer=7days" : ""),
+      terms: renewalSentence(id, offer, formatDate),
     }
   }
   const checkoutNotice = checkout ? CHECKOUT_NOTICES[checkout] : undefined
 
-  const showOffer = trial === "start" && !paying && offer.kind === "days" && apiReady && ft?.cardRequired
   const balance = creditsRow.data?.balance ?? 0
   const allowance = PLAN_ALLOWANCES[creditsRow.data?.plan ?? plan] ?? PLAN_ALLOWANCES.trial
   const pct = allowance > 0 ? Math.max(0, Math.min(100, (balance / allowance) * 100)) : 0
@@ -136,8 +112,6 @@ export default async function BillingPage(props: {
   const purchasedCredits = Number(purchased)
   const trialInfo = paying
     ? "You already have a subscription. To switch plans, cancel your current subscription first and wait for it to end."
-    : !apiReady
-      ? fromSocial ? "Card checkout is not available yet." : "Paid plans include a 3-day trial from the day you add your card."
       : offer.kind === "days"
         ? `Each plan starts with ${offer.days} days free. Your card is charged automatically when the trial ends unless you cancel.`
         : offer.kind === "until"
@@ -158,22 +132,6 @@ export default async function BillingPage(props: {
         </div>
       )}
 
-      {showOffer && (
-        <section className="rounded-3xl border border-blue-200 bg-blue-50 p-6 text-slate-950 sm:p-8">
-          <p className="text-sm font-semibold text-blue-700">Account created · Step 2 of 2</p>
-          <h2 className="mt-2 text-3xl font-semibold tracking-tight">Start your seven free days</h2>
-          <p className="mt-3 max-w-xl text-sm leading-6">
-            Add your card securely with Stripe. Pay $0 today, then CAD {PLAN_PRICES.monthly.short} automatically
-            until you cancel. Cancel in Billing before your trial ends to pay nothing.
-          </p>
-          <div className="mt-5 flex flex-wrap items-center gap-5">
-            <a href="/api/checkout?plan=monthly&offer=7days" className="rounded-full bg-blue-700 px-6 py-3 font-semibold text-white hover:bg-blue-800">
-              Continue to secure checkout
-            </a>
-            <a href="#pricing" className="text-sm font-medium underline underline-offset-4">Compare plans</a>
-          </div>
-        </section>
-      )}
       {isPaidPlan(started) && subscription.state === "free" && (
         <div className="flex items-start gap-3 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-4 py-3 text-sm">
           <Check className="mt-0.5 size-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
@@ -193,9 +151,15 @@ export default async function BillingPage(props: {
         </div>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="font-heading text-3xl font-bold tracking-tight">Plan and credits</h1>
-        <a href="#pricing" className="text-sm font-medium underline underline-offset-4">Compare plans</a>
+      <h1 className="sr-only">Plan and credits</h1>
+      {!paying && <PlanOptions
+        current={plan} eligible={offer.kind === "days"} unavailable={!checkoutReady}
+        actions={{weekly: planAction("weekly"), monthly: planAction("monthly")}}
+        trialInfo={trialInfo}
+      />}
+      <div id="account" className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="font-heading text-2xl font-bold tracking-tight">Your plan and credits</h2>
+        <a href="#comparison" className="text-sm font-medium underline underline-offset-4">Compare plans</a>
       </div>
       {/* ── Where you stand ─────────────────────────────────────────────── */}
       <div className="grid gap-4 lg:grid-cols-2">
@@ -207,13 +171,15 @@ export default async function BillingPage(props: {
             </CardTitle>
             <CardDescription>
               {subscription.state === "free" &&
-                (subscription.freeTrial?.cardRequired
-                  ? `Start your ${CARD_TRIAL_DAYS}-day free trial by picking a plan below and adding a card. Nothing is charged until ${formatDate(firstChargeDate(offer))}, and you can cancel here before then.`
-                  : subscription.freeTrial?.ended
-                    ? `Your ${FREE_TRIAL_DAYS}-day free trial has ended, so scanning and drafting are paused. Pick a plan below to pick up where you left off — everything you found is still here.`
+                (subscription.freeTrial?.cardRequired && offer.kind === "days" && checkoutReady
+                  ? `Start your ${CARD_TRIAL_DAYS}-day free trial by picking a plan above and adding a card. Nothing is charged until ${formatDate(firstChargeDate(offer))}, and you can cancel here before then.`
+                  : subscription.freeTrial?.cardRequired
+                    ? trialInfo
+                    : subscription.freeTrial?.ended
+                    ? `Your ${FREE_TRIAL_DAYS}-day free trial has ended, so scanning and drafting are paused. Pick a plan above to pick up where you left off — everything you found is still here.`
                     : subscription.freeTrial
-                      ? `You're on the free trial until ${formatDate(subscription.freeTrial.endsAt)}. No card needed until then — pick a plan below whenever you're ready to keep going after it.`
-                      : "You're on the free plan. Pick a plan below when you want credits every period and the groups that come with it.")}
+                      ? `You're on the free trial until ${formatDate(subscription.freeTrial.endsAt)}. No card needed until then — pick a plan above whenever you're ready to keep going after it.`
+                      : "You're on the free plan. Pick a plan above when you want credits every period and the groups that come with it.")}
               {subscription.state === "trialing" &&
                 (cancelScheduled
                   ? `Your trial ends ${endsAt ? `on ${formatDate(endsAt)}` : "soon"} and you won't be charged.`
@@ -319,7 +285,7 @@ export default async function BillingPage(props: {
       {/* ── Buy more ────────────────────────────────────────────────────── */}
       <Card className="rounded-3xl">
         <CardHeader>
-          <CardTitle>Buy more credits</CardTitle>
+          <CardTitle>Buy more credits · CAD</CardTitle>
           <CardDescription>
             Top up without changing your plan. Packs on the {planName.toLowerCase()} plan are {formatCad(packRate)} a
             credit{plan !== "monthly" ? " — the monthly plan gets the cheapest packs" : ""}.
@@ -330,24 +296,13 @@ export default async function BillingPage(props: {
         </CardContent>
       </Card>
 
-      <section id="pricing" aria-label="Available plans" className="scroll-mt-5 pt-4">
-        <div className="mx-auto mb-6 max-w-2xl text-center">
-          <h2 className="font-heading text-3xl font-bold tracking-tight">Choose your coverage</h2>
-          <p className="mt-2 text-sm leading-relaxed text-balance text-muted-foreground">
-            Prices in CAD. {trialInfo}
-          </p>
-        </div>
-        <PlanOptions
-          firstCard={ft?.cardRequired ? undefined : "trial"}
-          current={plan}
-          trialEnded={ft?.ended}
-          actions={{ weekly: planAction("weekly"), monthly: planAction("monthly") }}
+      <PlanDetails subscribed={paying}
           trialInfo={trialInfo}
           cancellationInfo={apiReady
             ? "Use the cancellation control under Your plan. Cancel before the trial ends to avoid the first charge. For a paid subscription, access continues until the end of your billing period."
             : "Use the link in your Stripe email to manage or cancel your subscription. Cancel before your trial ends to avoid the first charge."}
         />
-      </section>
+
     </div>
   )
 }

@@ -3,12 +3,10 @@ import { CARD_TRIAL_DAYS, PLAN_PRICES, type PaidPlan } from "@/lib/card-trial"
 import { formatCad, packRateFor, planCentsPerCredit } from "@/lib/credit-packs"
 import { CREDIT_COSTS, PLAN_ALLOWANCES } from "@/lib/credits"
 import { ACTIVE_SOURCE_LIMITS, SCAN_POST_LIMITS } from "@/lib/entitlement"
-import { FREE_TRIAL_DAYS } from "@/lib/free-trial"
-import { PlanFinder } from "./plan-finder"
+import styles from "./launch.module.css"
+import { LaunchBanner } from "./launch-banner"
 import { UsageEstimate } from "./usage-estimate"
 import { highlightLimit } from "@/lib/lead-digest"
-
-type PlanId = PaidPlan | "trial" | "scan"
 
 type Action = {
   label: string
@@ -16,23 +14,14 @@ type Action = {
   terms: string
 }
 
-type Plan = {
-  id: PlanId
-  name: string
-  price: string
-  period: string
-  intro: string
-  features: string[]
-  action?: Action
-}
 
 type Props = {
   actions: Partial<Record<PaidPlan, Action>>
   current?: string
-  trialEnded?: boolean
-  firstCard?: "scan" | "trial"
+  eligible?: boolean
   trialInfo: string
   cancellationInfo: string
+  unavailable?: boolean
 }
 
 const weekly = PLAN_PRICES.weekly
@@ -41,133 +30,84 @@ const fourWeeks = 4 * weekly.cents
 const saving = fourWeeks - monthly.cents
 const amount = (cents: number) => `$${cents / 100}`
 const count = (value: number) => value.toLocaleString("en-CA")
-const savingsLine = `${amount(saving)} less than four weekly payments`
-const groups = ACTIVE_SOURCE_LIMITS
 
-const scan: Plan = {
-  id: "scan",
-  name: "Free scan",
-  price: "$0",
-  period: "one search",
-  intro: "See what people near you have been asking for before you sign up.",
-  features: [
-    "Search by trade and city",
-    "Look back over the past 90 days",
-    "Preview ranked requests",
-    "No social accounts to connect",
-  ],
-  action: { label: "Run my free scan", href: "/scan", terms: "No account or credit card required." },
+const ids = ["weekly", "monthly"] as const
+
+export function OfferStrip({ action, dashboard }: { action?: Action; dashboard?: boolean }) {
+  return <LaunchBanner saving={saving / 100} weeklyTotal={fourWeeks / 100} monthly={monthly.cents / 100}
+    weeklyCredits={4 * PLAN_ALLOWANCES.weekly} monthlyCredits={PLAN_ALLOWANCES.monthly}
+    href={dashboard ? "/billing#pricing" : action?.href} label={action ? action.label + " · Monthly" : undefined} terms={action?.terms} />
 }
 
-const trial: Plan = {
-  id: "trial",
-  name: "Free trial",
-  price: "$0",
-  period: `for ${FREE_TRIAL_DAYS} days`,
-  intro: "Try the tools with your own groups before starting a paid plan.",
-  features: [
-    `${PLAN_ALLOWANCES.trial} credits once`,
-    `Monitor up to ${groups.trial} groups`,
-    "Scan posts and draft replies",
-    "No card needed for this trial",
-  ],
-}
-
-function paidPlan(id: PaidPlan, action?: Action): Plan {
-  const price = PLAN_PRICES[id]
-  const isWeekly = id === "weekly"
-  return {
-    id,
-    name: isWeekly ? "Weekly" : "Monthly",
-    price: amount(price.cents),
-    period: `per ${price.interval}`,
-    intro: isWeekly
-      ? "Fill a gap in your schedule and decide each week whether to keep going."
-      : "Cover more areas with unlimited agents and priority setup help.",
-    features: [
-      `Up to ${highlightLimit(id)} highlights per morning email`,
-      `${count(PLAN_ALLOWANCES[id])} credits per ${price.interval}`,
-      `Monitor up to ${groups[id]} groups`,
-      `Scan up to ${count(SCAN_POST_LIMITS[id])} posts per run`,
-      "AI drafts you can edit and send",
-    ],
-    action,
-  }
-}
-
-function PlanContent({ plan, current, trialEnded }: { plan: Plan; current: boolean; trialEnded?: boolean }) {
-  const { name, price, period, intro, features, action } = plan
+function CoverageArt({ wide }: { wide: boolean }) {
   return (
-    <>
-      <div className="flex flex-col">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="font-heading text-xl font-semibold tracking-tight">{name}</h3>
-          {current && (
-            <span className="text-sm font-medium text-[#74f5cf]">
-              {trialEnded ? "Trial ended" : "Current plan"}
-            </span>
-          )}
-        </div>
-        <p className="mt-4 flex items-baseline gap-2">
-          <span className="font-heading text-5xl font-bold tracking-[-0.055em]">{price}</span>
-          <span className="text-sm text-[#bfcee6]">{period}</span>
-        </p>
-        <p className="mt-3 text-sm leading-relaxed text-pretty text-[#cfdbef]">{intro}</p>
-        <ul className="mt-5 grid gap-3 border-t border-white/15 pt-5 text-sm">
-          {features.map((feature) => (
-            <li key={feature} className="flex gap-2.5">
-              <Check aria-hidden className="mt-0.5 size-4 shrink-0 text-[#74f5cf]" /> {feature}
-            </li>
-          ))}
-        </ul>
-        {plan.id === "monthly" && <p className="mt-4 text-sm font-medium text-[#74f5cf]">{savingsLine}</p>}
-        {action && (
-          <div className="mt-auto pt-6">
-            {/* Never prefetch a checkout route. Each request can create a Stripe session. */}
-            <a
-              href={action.href}
-              className="flex min-h-12 items-center justify-center gap-2 rounded-xl border border-white/30 px-3 py-2 text-center text-sm font-semibold hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-4 group-data-[match=true]:border-[#215bff] group-data-[match=true]:bg-[#215bff] group-data-[match=true]:hover:bg-[#184bd9] motion-safe:transition motion-safe:hover:-translate-y-0.5"
-            >
-              {action.label}<span className="sr-only"> for {name}</span>
-              <ArrowRight aria-hidden className="size-4 shrink-0" />
-            </a>
-          </div>
-        )}
-      </div>
-      {action && <p className="mt-3 text-xs leading-5 text-[#c3d1e9]">{action.terms}</p>}
-    </>
+    <svg className={styles.art} viewBox="0 0 240 168" fill="none" aria-hidden>
+      {Array.from({length: 19}, (_, i) => (
+        <path key={i} d="M-85 30C-76 -17 -34 -59 -2 -51S25 -75 64 -58S102 -2 74 21S52 46 5 59S-94 82 -85 30Z"
+          transform={`translate(174 30) rotate(-24) scale(${.22+i*.104})`}
+          stroke="currentColor" vectorEffect="non-scaling-stroke" opacity={.46-i*.023} />
+      ))}
+      {(wide ? [[107,55],[175,32],[202,89]] : [[175,32]]).map(([x,y]) =>
+        <g key={x} transform={`translate(${x} ${y})`}>
+          <circle r="13" fill="currentColor" opacity=".16"/><circle r="5" fill="currentColor"/>
+        </g>)}
+    </svg>
   )
 }
 
-function comparison(plan: Plan) {
-  const { id, price } = plan
-  if (id === "scan") return ["Free", "–", "None needed", "–", "90-day preview", "No", "–", "–"]
-  const rate = planCentsPerCredit(id)
-  return [
-    id === "trial" ? "Free" : `${price}/${PLAN_PRICES[id].interval}`,
-    id === "trial" ? "Preview" : `Up to ${highlightLimit(id)}`,
-    `${count(PLAN_ALLOWANCES[id])}${id === "trial" ? " once" : `/${PLAN_PRICES[id].interval}`}`,
-    groups[id],
-    count(SCAN_POST_LIMITS[id]),
-    "Yes",
-    rate === null ? "–" : `${rate.toFixed(1)}¢`,
-    formatCad(packRateFor(id)),
-  ]
+export function PlanOptions({ actions, current, eligible, trialInfo, unavailable }: Omit<Props,"cancellationInfo">) {
+  const Heading = current ? "h2" : "h1"
+  return (
+    <section id="pricing" className={styles.shell} aria-label="Plans">
+      {current && <OfferStrip action={actions.monthly} />}
+      <div className={styles.body}>
+        <div className={styles.title}>
+          <Heading>{eligible ? <>Your first <em>7 days are free.</em></> : <>Find your next <em>local job.</em></>}</Heading>
+          <p>{eligible ? "Track local requests and draft replies with AI. Card required. Cancel anytime. Cancel before day 8 to pay nothing." : trialInfo}</p>
+          {unavailable && <p role="status">Card checkout is unavailable on this deployment. No payment has been taken.</p>}
+        </div>
+        <div className={styles.grid}>
+          {ids.map(id => {
+            const price = PLAN_PRICES[id]
+            const action = actions[id]
+            const wide = id === "monthly"
+            const name = wide ? "Monthly" : "Weekly"
+            return <article id={"plan-" + id} key={id} className={styles.card} data-featured={wide}>
+              <CoverageArt wide={wide} />
+              <h3>{name} {wide && <span className={styles.badge}>SAVE {amount(saving)}</span>}</h3>
+              <p className={styles.price}>{amount(price.cents)} <small>USD / {price.interval}</small></p>
+              <p className={styles.intro}>{wide ? <>Save {amount(saving)} vs. four weekly payments.</> : "Pay one week at a time."}</p>
+              {action ? <>
+                <a href={action.href} className={styles.cta} aria-label={action.label + " for " + name}>{action.label}<ArrowRight size={18} aria-hidden /></a>
+                <p className={styles.terms}>{action.terms}</p>
+              </> : <button className={styles.cta} disabled style={{opacity:.6}}>Checkout unavailable</button>}
+              <ul>{[
+                count(PLAN_ALLOWANCES[id]) + " credits per " + price.interval,
+                "Monitor up to " + ACTIVE_SOURCE_LIMITS[id] + " groups",
+                "Scan up to " + count(SCAN_POST_LIMITS[id]) + " posts per run",
+                "Up to " + highlightLimit(id) + " highlights per morning email",
+                "AI replies you can edit before sending",
+              ].map(item => <li key={item}><Check size={16} aria-hidden/>{item}</li>)}</ul>
+            </article>
+          })}
+        </div>
+        <div className={styles.links}>
+          <a href="#comparison">Compare all features</a>
+          {current ? <a href="#account">Your plan and credits</a> : <a href="/scan">Try a free local scan</a>}
+          <a href="#plan-faq">Trial and cancellation</a>
+        </div>
+      </div>
+    </section>
+  )
 }
 
-const rows = ["Price (CAD)", "Morning highlights", "Credits", "Groups at once", "Posts per run", "AI drafts", "Cost per included credit", "Top-up per credit"]
-
-export function PlanOptions({ actions, current, trialEnded, firstCard, trialInfo, cancellationInfo }: Props) {
-  const plans = [paidPlan("weekly", actions.weekly), paidPlan("monthly", actions.monthly)]
-  if (firstCard) plans.unshift(firstCard === "scan" ? scan : trial)
-  const choices = [
-    { goal: "Ongoing work", match: "monthly", reason: `costs ${savingsLine}.` },
-    { goal: "A few weeks", match: "weekly", reason: `lets you pay one week at a time for up to ${groups.weekly} groups.` },
-    { goal: `${groups.weekly + 1}–${groups.monthly} groups`, match: "monthly", reason: `covers up to ${groups.monthly} groups at once. Weekly covers ${groups.weekly}.` },
-  ]
-  if (firstCard === "scan") choices.push({ goal: "Check local demand", match: "scan", reason: "shows recent requests in your area without an account." })
-
-  const columns = plans.map(comparison)
+const rows = ["Price (USD)", "Morning highlights", "Credits", "Groups at once", "Posts per run", "AI drafts", "Cost per included credit (USD)", "Top-up per credit (CAD)"]
+export function PlanDetails({ trialInfo, cancellationInfo, subscribed }: Pick<Props,"trialInfo"|"cancellationInfo"> & {subscribed?: boolean}) {
+  const plans = ids.map(id => ({id, name: id === "weekly" ? "Weekly" : "Monthly"}))
+  const columns = ids.map(id => [
+    PLAN_PRICES[id].short, "Up to " + highlightLimit(id), count(PLAN_ALLOWANCES[id]) + "/" + PLAN_PRICES[id].interval,
+    ACTIVE_SOURCE_LIMITS[id], count(SCAN_POST_LIMITS[id]), "Yes", planCentsPerCredit(id)?.toFixed(1) + "¢", formatCad(packRateFor(id)),
+  ])
   const questions = [
     ["How does the free trial work?", trialInfo],
     ["What uses credits?", `Scanning up to 100 posts costs ${CREDIT_COSTS.scanBatch} credits per batch. Each AI draft or rewrite uses ${CREDIT_COSTS.draftGeneration} credit. Sending a reply yourself is free. Unused credits roll over while your subscription stays active.`],
@@ -178,15 +118,7 @@ export function PlanOptions({ actions, current, trialEnded, firstCard, trialInfo
 
   return (
     <div className="space-y-12">
-      <PlanFinder
-        choices={choices}
-        cards={plans.map((plan) => ({
-          id: plan.id,
-          name: plan.name,
-          content: <PlanContent plan={plan} current={current === plan.id} trialEnded={plan.id === "trial" && trialEnded} />,
-        }))}
-      />
-      <UsageEstimate weekly={PLAN_ALLOWANCES.weekly} monthly={PLAN_ALLOWANCES.monthly} batch={CREDIT_COSTS.scanBatch} draft={CREDIT_COSTS.draftGeneration}/>
+      <UsageEstimate subscribed={subscribed} weekly={PLAN_ALLOWANCES.weekly} monthly={PLAN_ALLOWANCES.monthly} batch={CREDIT_COSTS.scanBatch} draft={CREDIT_COSTS.draftGeneration}/>
       <section id="comparison" className="scroll-mt-6">
         <h2 className="font-heading text-2xl font-bold tracking-tight">Compare plans</h2>
         <p className="mt-2 max-w-3xl text-sm leading-relaxed">
@@ -213,7 +145,7 @@ export function PlanOptions({ actions, current, trialEnded, firstCard, trialInfo
           </tbody>
         </table>
       </section>
-      <section className="mx-auto max-w-3xl">
+      <section id="plan-faq" className="mx-auto max-w-3xl">
         <h2 className="mb-4 font-heading text-2xl font-bold tracking-tight">Frequently asked questions</h2>
         {questions.map(([question, answer]) => (
           <details key={question} className="group border-b border-current/20">
@@ -229,12 +161,11 @@ export function PlanOptions({ actions, current, trialEnded, firstCard, trialInfo
   )
 }
 
-export function publicPlanAction(plan: PaidPlan, cardTrial: boolean): Action {
+
+export function publicPlanAction(plan: PaidPlan): Action {
   return {
-    label: `Start ${cardTrial ? CARD_TRIAL_DAYS : FREE_TRIAL_DAYS}-day free trial`,
-    href: cardTrial ? `/api/checkout?plan=${plan}` : "/signup",
-    terms: cardTrial
-      ? `Card required. After ${CARD_TRIAL_DAYS} days, ${PLAN_PRICES[plan].long} is charged automatically until you cancel. Cancel in Billing before day ${CARD_TRIAL_DAYS + 1} to pay nothing.`
-      : `No card required. After the trial, choose ${PLAN_PRICES[plan].long} to continue. No automatic charge.`,
+    label: "Start " + CARD_TRIAL_DAYS + "-day free trial",
+    href: "/signup?next=" + encodeURIComponent("/api/checkout?plan=" + plan + "&offer=7days"),
+    terms: "Card required. Eligible new customers pay $0 today, then " + PLAN_PRICES[plan].short + " USD automatically unless cancelled.",
   }
 }
