@@ -1,30 +1,5 @@
-/**
- * The 7-day free trial that starts with a card, and the switch that turns it on.
- *
- * ── Two ways in, one at a time ─────────────────────────────────────────────
- *
- * Before this, every account got seven days with no card (lib/free-trial.ts)
- * and paid plans went through Stripe payment links with their own short trial.
- * The card trial replaces the no-card week for NEW accounts only: they add a
- * card in Stripe Checkout, get seven days free, and are charged automatically
- * on day eight unless they cancel. Accounts that already exist keep the
- * no-card week they were promised.
- *
- * ── The switch ─────────────────────────────────────────────────────────────
- *
- * TRIAL_CARD_REQUIRED_FROM, an ISO date/time. Accounts whose trial would start
- * at or after it need a card; accounts started before it keep the no-card
- * trial. Unset, unparseable, in the future, or without STRIPE_SECRET_KEY, it
- * is OFF — and OFF is exactly today's behaviour. That last condition matters:
- * a switch that demanded a card from a deployment that cannot take one would
- * lock every new sign-up out of the product.
- *
- * ── One trial per customer ─────────────────────────────────────────────────
- *
- * Decided at checkout by trialOffer(): an account (or an email Stripe already
- * knows) that has had a subscription gets no trial; an account still inside
- * its no-card week keeps those days and is not given a second week on top;
- * an account whose no-card week is over is charged from today.
+/** Stripe starts the seven-day trial when eligible customers complete Checkout.
+ * Accounts that already earned a no-card trial keep its original end date.
  */
 
 export const CARD_TRIAL_DAYS = 7;
@@ -33,18 +8,17 @@ export const CARD_TRIAL_DAYS = 7;
 const MIN_TRIAL_END_MS = 48 * 3_600_000;
 const DAY_MS = 86_400_000;
 
+/** Default launch cutoff for no-card welcome grants, in UTC. */
+const DEFAULT_CARD_REQUIRED_FROM = "2026-12-12T17:39:00Z";
+
 export type PaidPlan = "weekly" | "monthly";
 
-/**
- * Today's prices, the single source for checkout and the copy around it.
- * CAD because the Stripe account is Canadian.
- */
 export const PLAN_PRICES: Record<PaidPlan, { cents: number; interval: "week" | "month"; short: string; long: string }> = {
   weekly: { cents: 4900, interval: "week", short: "$49/week", long: "$49 a week" },
   monthly: { cents: 14900, interval: "month", short: "$149/month", long: "$149 a month" },
 };
 
-export const PLAN_CURRENCY = "cad";
+export const PLAN_CURRENCY = "usd";
 
 export function isPaidPlan(value: unknown): value is PaidPlan {
   return value === "weekly" || value === "monthly";
@@ -57,20 +31,21 @@ export function stripeApiReady(env: Env = process.env): boolean {
   return !!env.STRIPE_SECRET_KEY?.trim();
 }
 
-/** When the card requirement starts, or null when the switch is off. */
-export function cardRequiredFrom(env: Env = process.env, now: Date = new Date()): Date | null {
-  if (!stripeApiReady(env)) return null;
-  const raw = env.TRIAL_CARD_REQUIRED_FROM?.trim();
-  if (!raw) return null;
-  const from = new Date(raw);
-  if (Number.isNaN(from.getTime())) return null;
-  if (from.getTime() > now.getTime()) return null;
-  return from;
+/** Checkout needs an API key and a webhook secret to activate access. */
+export function subscriptionCheckoutReady(env: Env = process.env): boolean {
+  return stripeApiReady(env) && !!env.STRIPE_WEBHOOK_SECRET?.trim();
 }
 
-/** True when the switch is on for anyone at all. Drives the public copy. */
-export function cardTrialOn(env: Env = process.env, now: Date = new Date()): boolean {
-  return cardRequiredFrom(env, now) !== null;
+/** Grants before the rollout retain their earned no-card trial. */
+export function cardRequiredFrom(env: Env = process.env, now: Date = new Date()): Date {
+  const configured = new Date(env.TRIAL_CARD_REQUIRED_FROM?.trim() ?? "");
+  if (configured.getTime() <= now.getTime()) return configured;
+  return new Date(DEFAULT_CARD_REQUIRED_FROM);
+}
+
+/** Drives public copy independently of whether Stripe is reachable. */
+export function cardTrialOn(): boolean {
+  return true;
 }
 
 /**
@@ -85,7 +60,6 @@ export function cardRequiredFor(
   now: Date = new Date()
 ): boolean {
   const from = cardRequiredFrom(env, now);
-  if (!from) return false;
   if (!trialStartedAt) return true;
   return trialStartedAt.getTime() >= from.getTime();
 }
@@ -133,7 +107,7 @@ export function firstChargeDate(offer: TrialOffer, now: Date = new Date()): Date
  * in the terms.
  */
 export function renewalSentence(plan: PaidPlan, offer: TrialOffer, formatDate: (d: Date) => string, now: Date = new Date()): string {
-  const price = PLAN_PRICES[plan].long;
+  const price = `US${PLAN_PRICES[plan].long}`;
   const per = PLAN_PRICES[plan].interval;
   if (offer.kind === "none") {
     return `You'll be charged ${price.replace(/ a (week|month)$/, "")} today, then every ${per} until you cancel. Cancel any time from Billing in the app.`;
@@ -154,27 +128,24 @@ export function subscriptionCheckoutParams(input: {
   customerId: string | null;
   offer: TrialOffer;
   siteUrl: string;
-  /** A Stripe price id to bill instead of the inline price, e.g. STRIPE_PRICE_WEEKLY. */
-  priceId?: string | null;
   submitMessage: string;
 }): URLSearchParams {
   const p = new URLSearchParams();
   const price = PLAN_PRICES[input.plan];
   p.set("mode", "subscription");
+  p.set("integration_identifier", "oa-subscription-rvmdkhbt");
   p.set("client_reference_id", input.userId);
   if (input.customerId) p.set("customer", input.customerId);
   else if (input.email) p.set("customer_email", input.email);
   // The card is the point of this trial: collect it even when nothing is due today.
   p.set("payment_method_collection", "always");
+  p.set("adaptive_pricing[enabled]", "false");
+  p.set("allowed_payment_method_types[0]", "card");
   p.set("line_items[0][quantity]", "1");
-  if (input.priceId) {
-    p.set("line_items[0][price]", input.priceId);
-  } else {
-    p.set("line_items[0][price_data][currency]", PLAN_CURRENCY);
-    p.set("line_items[0][price_data][unit_amount]", String(price.cents));
-    p.set("line_items[0][price_data][recurring][interval]", price.interval);
-    p.set("line_items[0][price_data][product_data][name]", `Opportunity AI ${input.plan} plan`);
-  }
+  p.set("line_items[0][price_data][currency]", PLAN_CURRENCY);
+  p.set("line_items[0][price_data][unit_amount]", String(price.cents));
+  p.set("line_items[0][price_data][recurring][interval]", price.interval);
+  p.set("line_items[0][price_data][product_data][name]", `Opportunity AI ${input.plan} plan`);
   if (input.offer.kind === "days") {
     p.set("subscription_data[trial_period_days]", String(input.offer.days));
   } else if (input.offer.kind === "until") {
