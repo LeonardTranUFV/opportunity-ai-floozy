@@ -74,6 +74,23 @@ function section(name: string): void {
   console.log(`\n${name}`);
 }
 
+import { emailHtml, toCsv, type Lead } from "../lib/lead-digest";
+section("Morning lead highlights");
+{
+  const leads: Lead[] = Array.from({ length: 8 }, (_, i) => ({
+    id: String(i), bucket: "This week", postedAt: null, score: 94 - i,
+    urgency: "", category: "", location: "", phone: "", estimatedValue: "",
+    summary: "Request " + i, text: "", postUrl: "https://example.invalid/" + i,
+    profileUrl: "", platform: "", author: "",
+  }));
+  for (const [plan, expected] of [["weekly", 3], ["monthly", 5], ["legacy", 8]] as const) {
+    const html = emailHtml("Example", leads, plan);
+    check(plan + " shows the first ranked matches", (html.match(/>open</g) ?? []).length === expected && html.includes("Request 0"));
+  }
+  check("short days stay short", !emailHtml("Example", leads.slice(0, 1), "monthly").includes("Request 1"));
+  check("the spreadsheet still has all matches", toCsv(leads).includes("Request 7"));
+}
+
 // ---------------------------------------------------------------- pre-filter
 section("lib/post-filter");
 {

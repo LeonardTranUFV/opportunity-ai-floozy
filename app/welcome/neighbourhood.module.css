@@ -1,0 +1,21 @@
+.hero {background:radial-gradient(ellipse at 83% 53%,#143c79 0%,transparent 52%),#07162d;color:white}
+.offer {background:#a1f6d5;color:#062d30;display:flex;align-items:center;justify-content:center;gap:.45rem;text-align:center;padding:10px 16px;font-size:14px;font-weight:600}
+.offer:hover {text-decoration:underline}
+.demo {position:relative;isolation:isolate;max-width:540px;width:100%;margin:auto}
+.map {position:relative;height:clamp(210px,19vw,265px);overflow:hidden;border:1px solid #ffffff2b;border-radius:28px;box-shadow:0 24px 65px #0002}
+.map > svg {width:100%;height:100%}
+.label {position:absolute;top:14px;left:16px;background:#061531dd;border:1px solid #ffffff33;border-radius:8px;padding:5px 10px;font-size:12px}
+.map button {position:absolute;transform:translate(-50%,-50%);width:42px;height:42px;border-radius:50%;background:#225add;border:2px solid white;display:grid;place-items:center;cursor:pointer;box-shadow:0 5px 15px #0005}
+.map button[aria-pressed=true] {color:#042730;background:#83fbd1;outline:6px solid #89ffdb33}
+.map button[aria-pressed=true]:after {content:"";position:absolute;inset:-5px;border:1px solid #92ffde;border-radius:50%;pointer-events:none;animation:signal 1.8s ease-out 2}
+.paper {position:relative;margin:-52px 5% 0;background:#fff;color:#0d1e38;border-radius:20px;padding:22px 26px;box-shadow:0 25px 60px #0003}
+.tabs {display:flex;gap:4px;padding:4px;background:#eef3f9;border-radius:11px;margin-bottom:20px}
+.tabs button {border-radius:8px;flex:1;padding:9px 0;cursor:pointer;font-weight:600;font-size:14px}
+.tabs button[aria-pressed=true] {background:white;color:#154dca;box-shadow:0 2px 5px #0626531a}
+.tabs button:hover {color:#154dca}
+.detail {animation:enter .32s ease-out}
+.score {font-size:12px;background:#d9f9ec;color:#066444;padding:4px 8px;border-radius:7px}
+@keyframes signal {to {transform:scale(2.8);opacity:0}}
+@keyframes enter {from{opacity:0;transform:translateY(6px)}}
+@media(max-width:600px){.paper{margin:-38px 2% 0;padding:16px}.tabs button,.offer{font-size:12px}.map{height:200px}}
+@media(prefers-reduced-motion:reduce){.detail,.map button[aria-pressed=true]:after{animation:none}}

@@ -5,8 +5,10 @@ import { PlanOptions } from "@/components/plans/plan-options"
 import { createClient } from "@/lib/supabase/server"
 import { getSubscriptionSummary, getPlan, getSourceCapacity } from "@/lib/entitlement"
 import { PLAN_ALLOWANCES, CREDIT_COSTS } from "@/lib/credits"
-import { packRateFor, packsEnabled, formatCad } from "@/lib/credit-packs"
+import { packRateFor, packsEnabled, formatCad, isPackSize } from "@/lib/credit-packs"
 import { BuyCredits } from "@/components/billing/buy-credits"
+import Link from "next/link"
+import { highlightLimit } from "@/lib/lead-digest"
 import { formatDate } from "@/lib/format-date"
 import { FREE_TRIAL_DAYS } from "@/lib/free-trial"
 import {
@@ -140,13 +142,13 @@ export default async function BillingPage(props: {
 
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
-      {Number.isInteger(purchasedCredits) && purchasedCredits > 0 && (
+      {isPackSize(purchasedCredits) && (
         <div className="flex items-start gap-3 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-4 py-3 text-sm">
           <Check className="mt-0.5 size-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
           <div>
-            <div className="font-medium">Payment received.</div>
+            <div className="font-medium">Back from checkout</div>
             <div className="text-muted-foreground">
-              {purchasedCredits} credits are being added to your balance — refresh in a moment if you don&apos;t see them yet.
+              Your {purchasedCredits} credits appear once Stripe confirms payment. Refresh in a moment to check your balance.
             </div>
           </div>
         </div>
@@ -231,6 +233,11 @@ export default async function BillingPage(props: {
                 </dd>
               </div>
             </dl>
+            {isPaidPlan(plan) && (
+              <Link href="/delivery" className="text-sm font-medium text-brand hover:underline">
+                Set up morning delivery · Up to {highlightLimit(plan)} highlights per email →
+              </Link>
+            )}
             {capacity.unlimited && (
               <p className="text-xs text-muted-foreground">
                 This account has admin / pool access, so the group limit doesn&apos;t apply to it.
@@ -258,8 +265,8 @@ export default async function BillingPage(props: {
           <CardContent className="flex flex-col gap-4">
             <div>
               <div className="flex items-baseline justify-between">
-                <span className="font-heading text-3xl font-semibold tabular-nums">{balance}</span>
-                <span className="text-sm text-muted-foreground tabular-nums">of {allowance}</span>
+                <span className="font-heading text-3xl font-semibold tabular-nums">{balance.toLocaleString("en-CA")}</span>
+                <span className="text-sm text-muted-foreground">Available credits</span>
               </div>
               <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-muted">
                 <div className="h-full rounded-full bg-gradient-to-r from-sky-400 to-blue-600" style={{ width: `${pct}%` }} />

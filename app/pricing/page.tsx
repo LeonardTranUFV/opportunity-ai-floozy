@@ -1,4 +1,5 @@
 import Link from "next/link"
+import { Radar } from "lucide-react"
 import { redirect } from "next/navigation"
 import { PlanOptions, publicPlanAction } from "@/components/plans/plan-options"
 import { CARD_TRIAL_DAYS, PLAN_PRICES, cardTrialOn } from "@/lib/card-trial"
@@ -31,7 +32,7 @@ export default async function PricingPage() {
     <div className="min-h-screen bg-[#081328] bg-[radial-gradient(ellipse_60%_32rem_at_50%_0%,#123469,transparent)] text-white">
       <header className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-5 py-5 sm:px-8">
         <Link href="/welcome" className="flex items-center gap-2 font-heading font-bold tracking-tight sm:text-lg">
-          <span aria-hidden className="grid size-8 place-items-center rounded-lg bg-gradient-to-br from-sky-400 to-blue-600 text-white">O</span>
+          <Radar aria-hidden className="text-[#96f6d4]"/>
           Opportunity AI
         </Link>
         <nav className="flex items-center gap-5 text-sm font-medium">

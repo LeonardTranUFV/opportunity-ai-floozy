@@ -69,7 +69,7 @@ export function planCentsPerCredit(plan: string): number | null {
   return price / allowance;
 }
 
-/** True when a Stripe secret key is configured, i.e. packs can be sold. */
+/** Only accept payment when the app can also verify the credit grant. */
 export function packsEnabled(): boolean {
-  return Boolean(process.env.STRIPE_SECRET_KEY);
+  return Boolean(process.env.STRIPE_SECRET_KEY?.trim() && process.env.STRIPE_WEBHOOK_SECRET?.trim());
 }

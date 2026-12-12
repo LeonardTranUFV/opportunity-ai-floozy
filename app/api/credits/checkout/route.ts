@@ -84,10 +84,8 @@ export async function POST(request: Request) {
   // Stripe's API is form-encoded, with bracket notation for nested fields.
   const params = new URLSearchParams();
   params.set("mode", "payment");
-  // The pack webhook only grants paid checkout.session.completed events.
-  // Keep delayed methods off until it also handles async_payment_succeeded.
+  // Offer cards while deployments transition to the additional async webhook.
   params.set("allowed_payment_method_types[0]", "card");
-  params.set("integration_identifier", "opportunity_credit_packs_acielztu");
   params.set("client_reference_id", user.id);
   if (user.email) params.set("customer_email", user.email);
   params.set("metadata[credits]", String(quote.credits));
