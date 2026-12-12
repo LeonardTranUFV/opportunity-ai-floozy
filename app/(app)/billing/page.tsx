@@ -1,16 +1,18 @@
 import { Check, Gem, Sparkles, Clock, TriangleAlert, Radar, PenLine, Wand2, Search } from "lucide-react"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
+import { PlanOptions } from "@/components/plans/plan-options"
 import { createClient } from "@/lib/supabase/server"
-import { getSubscriptionSummary, getPlan, getSourceCapacity, ACTIVE_SOURCE_LIMITS } from "@/lib/entitlement"
+import { getSubscriptionSummary, getPlan, getSourceCapacity } from "@/lib/entitlement"
 import { PLAN_ALLOWANCES, CREDIT_COSTS } from "@/lib/credits"
-import { packRateFor, packsEnabled, planCentsPerCredit, formatCad } from "@/lib/credit-packs"
+import { packRateFor, packsEnabled, formatCad } from "@/lib/credit-packs"
 import { BuyCredits } from "@/components/billing/buy-credits"
 import { formatDate } from "@/lib/format-date"
 import { FREE_TRIAL_DAYS } from "@/lib/free-trial"
 import {
   CARD_TRIAL_DAYS,
+  PLAN_PRICES,
+  type PaidPlan,
   firstChargeDate,
   isPaidPlan,
   renewalSentence,
@@ -47,37 +49,6 @@ export const dynamic = "force-dynamic"
  */
 
 const PLAN_LABEL: Record<string, string> = { trial: "Free trial", weekly: "Weekly", monthly: "Monthly" }
-
-/** The comparison rows. Feature text mirrors app/pricing/page.tsx. */
-const PLANS = [
-  {
-    key: "trial",
-    name: "Free trial",
-    price: "$0",
-    period: `for ${FREE_TRIAL_DAYS} days`,
-    credits: `${PLAN_ALLOWANCES.trial} credits to start`,
-    features: [`${FREE_TRIAL_DAYS} days, no card needed`, "Everything switched on so you can judge it", "Add a card any time to keep going"],
-  },
-  {
-    key: "weekly",
-    name: "Weekly",
-    price: "$49",
-    period: "/week",
-    credits: `${PLAN_ALLOWANCES.weekly} credits a week`,
-    features: ["$49 a week — cancel any time", "Connect Facebook, LinkedIn, Nextdoor or X", "AI-drafted first messages"],
-    href: "/api/checkout?plan=weekly",
-  },
-  {
-    key: "monthly",
-    name: "Monthly",
-    price: "$149",
-    period: "/month",
-    credits: `${PLAN_ALLOWANCES.monthly} credits a month`,
-    features: ["Everything in Weekly, and $47 a month cheaper", "Unlimited agents — more trades, more cities", "Priority setup help"],
-    href: "/api/checkout?plan=monthly",
-    highlighted: true,
-  },
-] as const
 
 const CREDIT_USES = [
   { icon: Radar, label: "Scan a batch of up to 100 posts", cost: CREDIT_COSTS.scanBatch },
@@ -138,18 +109,37 @@ export default async function BillingPage(props: {
         : offer.kind === "until"
           ? `Add card · free until ${formatDate(offer.end)}`
           : `Choose ${name.toLowerCase()}`
+  const paying = subscription.state === "trialing" || subscription.state === "active" || subscription.state === "past_due"
+  const planAction = (id: PaidPlan) => {
+    if (paying || id === plan) return undefined
+    return {
+      label: ctaLabel(id),
+      href: `/api/checkout?plan=${id}`,
+      terms: apiReady
+        ? renewalSentence(id, offer, formatDate)
+        : `3 days free after adding a card, then ${PLAN_PRICES[id].long} automatically until cancelled. Cancel using your Stripe email before the trial ends to avoid a charge.`,
+    }
+  }
   const checkoutNotice = checkout ? CHECKOUT_NOTICES[checkout] : undefined
 
   const balance = creditsRow.data?.balance ?? 0
   const allowance = PLAN_ALLOWANCES[creditsRow.data?.plan ?? plan] ?? PLAN_ALLOWANCES.trial
   const pct = allowance > 0 ? Math.max(0, Math.min(100, (balance / allowance) * 100)) : 0
-  const paying = subscription.state === "trialing" || subscription.state === "active" || subscription.state === "past_due"
   const planName = PLAN_LABEL[plan] ?? plan
   const packRate = packRateFor(plan)
   const purchasedCredits = Number(purchased)
+  const trialInfo = paying
+    ? "You already have a subscription. To switch plans, cancel your current subscription first and wait for it to end."
+    : !apiReady
+      ? "Paid plans include a 3-day trial from the day you add your card."
+      : offer.kind === "days"
+        ? `Each plan starts with ${offer.days} days free. Your card is charged automatically when the trial ends unless you cancel.`
+        : offer.kind === "until"
+          ? `Add a card now and you still aren't charged until your free trial ends on ${formatDate(offer.end)}.`
+          : "Your first payment is due at checkout. No additional trial applies."
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
       {Number.isInteger(purchasedCredits) && purchasedCredits > 0 && (
         <div className="flex items-start gap-3 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-4 py-3 text-sm">
           <Check className="mt-0.5 size-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
@@ -181,9 +171,13 @@ export default async function BillingPage(props: {
         </div>
       )}
 
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="font-heading text-3xl font-bold tracking-tight">Plan and credits</h1>
+        <a href="#pricing" className="text-sm font-medium underline underline-offset-4">Compare plans</a>
+      </div>
       {/* ── Where you stand ─────────────────────────────────────────────── */}
       <div className="grid gap-4 lg:grid-cols-2">
-        <Card>
+        <Card className="rounded-3xl bg-blue-50 dark:bg-[#0c1d39] dark:[--border:#334868] dark:[--muted-foreground:#c3d1e9]">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               Your plan
@@ -203,7 +197,7 @@ export default async function BillingPage(props: {
                   ? `Your trial ends ${endsAt ? `on ${formatDate(endsAt)}` : "soon"} and you won't be charged.`
                   : `Your ${planName.toLowerCase()} plan starts billing ${
                       endsAt ? `on ${formatDate(endsAt)}` : "when the trial ends"
-                    }${subscription.plan && isPaidPlan(subscription.plan) ? ` at ${subscription.plan === "weekly" ? "$49 a week" : "$149 a month"}` : ""}. ${
+                    }${subscription.plan && isPaidPlan(subscription.plan) ? ` at ${PLAN_PRICES[subscription.plan].long}` : ""}. ${
                       apiReady ? "Cancel below before then and you won't be charged." : "Cancel any time from the email Stripe sent you."
                     }`)}
               {subscription.state === "active" &&
@@ -216,10 +210,10 @@ export default async function BillingPage(props: {
           </CardHeader>
           <CardContent className="flex flex-col gap-3">
             <div className="flex items-baseline gap-2">
-              <span className="font-heading text-3xl font-semibold">{planName}</span>
-              {paying && subscription.plan && (
+              <span className="font-heading text-3xl font-semibold text-blue-700 dark:text-[#74f5cf]">{planName}</span>
+              {paying && isPaidPlan(subscription.plan) && (
                 <span className="text-sm text-muted-foreground">
-                  {subscription.plan === "weekly" ? "$49 a week" : "$149 a month"}
+                  {PLAN_PRICES[subscription.plan].long}
                 </span>
               )}
             </div>
@@ -253,7 +247,7 @@ export default async function BillingPage(props: {
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="rounded-3xl">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Gem className="size-4 text-brand" />
@@ -271,9 +265,11 @@ export default async function BillingPage(props: {
                 <div className="h-full rounded-full bg-gradient-to-r from-sky-400 to-blue-600" style={{ width: `${pct}%` }} />
               </div>
               <p className="mt-2 text-xs text-muted-foreground">
-                {paying && subscription.periodEnd
-                  ? `${allowance} more arrive ${formatDate(subscription.periodEnd)}. Bought packs never expire.`
-                  : "Trial credits don't renew. A plan adds credits every period; a pack adds them now."}
+                {cancelScheduled
+                  ? "Your plan is set to end. Bought packs never expire."
+                  : paying && subscription.periodEnd
+                    ? `${allowance} more arrive ${formatDate(subscription.periodEnd)}. Bought packs never expire.`
+                    : "Trial credits don't renew. A plan adds credits every period. A pack adds them now."}
               </p>
             </div>
             <ul className="flex flex-col gap-1.5 text-sm">
@@ -294,7 +290,7 @@ export default async function BillingPage(props: {
       </div>
 
       {/* ── Buy more ────────────────────────────────────────────────────── */}
-      <Card>
+      <Card className="rounded-3xl">
         <CardHeader>
           <CardTitle>Buy more credits</CardTitle>
           <CardDescription>
@@ -307,103 +303,24 @@ export default async function BillingPage(props: {
         </CardContent>
       </Card>
 
-      {/* ── Compare plans ───────────────────────────────────────────────── */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Compare plans</CardTitle>
-          <CardDescription>
-            Prices in CAD.{" "}
-            {!apiReady
-              ? "Paid plans include a 3-day trial from the day you add your card."
-              : offer.kind === "days"
-                ? `Each plan starts with ${offer.days} days free. Your card is charged automatically when the trial ends unless you cancel.`
-                : offer.kind === "until"
-                  ? `Add a card now and you still aren't charged until your free trial ends on ${formatDate(offer.end)}.`
-                  : "You've already had a free trial, so a plan is charged when you start it."}
-            {paying && " To switch plans, cancel the current one first — starting a second checkout would create a second subscription."}
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className={`grid gap-4 ${ft?.cardRequired ? "md:grid-cols-2" : "md:grid-cols-3"}`}>
-            {/* A card-trial account never had the no-card week: don't offer it one. */}
-            {PLANS.filter((p) => !(p.key === "trial" && ft?.cardRequired)).map((p) => {
-              const current = p.key === plan
-              const perCredit = planCentsPerCredit(p.key)
-              return (
-                <div
-                  key={p.key}
-                  className={`relative flex flex-col gap-3 rounded-xl border p-4 ${
-                    current ? "border-brand ring-1 ring-brand" : "border-border"
-                  }`}
-                >
-                  {current && (
-                    <Badge variant="brand" className="absolute -top-2.5 left-4">
-                      Your plan
-                    </Badge>
-                  )}
-                  <div>
-                    <div className="text-sm font-semibold">{p.name}</div>
-                    <div className="mt-1 flex items-baseline gap-1">
-                      <span className="font-heading text-2xl font-semibold tracking-tight">{p.price}</span>
-                      <span className="text-xs text-muted-foreground">{p.period}</span>
-                    </div>
-                  </div>
-                  <dl className="flex flex-col gap-1 text-xs text-muted-foreground">
-                    <div className="flex justify-between gap-2">
-                      <dt>Credits</dt>
-                      <dd className="text-right text-foreground">{p.credits}</dd>
-                    </div>
-                    <div className="flex justify-between gap-2">
-                      <dt>Cost per credit</dt>
-                      <dd className="text-right text-foreground tabular-nums">
-                        {perCredit === null ? "—" : `${perCredit.toFixed(1)}¢`}
-                      </dd>
-                    </div>
-                    <div className="flex justify-between gap-2">
-                      <dt>Credit packs</dt>
-                      <dd className="text-right text-foreground tabular-nums">{formatCad(packRateFor(p.key))} each</dd>
-                    </div>
-                    <div className="flex justify-between gap-2">
-                      <dt>Monitored groups</dt>
-                      <dd className="text-right text-foreground tabular-nums">{ACTIVE_SOURCE_LIMITS[p.key]} at a time</dd>
-                    </div>
-                  </dl>
-                  <ul className="flex flex-col gap-1.5 text-sm">
-                    {p.features.map((f) => (
-                      <li key={f} className="flex items-start gap-2">
-                        <Check className="mt-0.5 size-3.5 shrink-0 text-brand" />
-                        <span>{f}</span>
-                      </li>
-                    ))}
-                  </ul>
-                  <div className="mt-auto pt-1">
-                    {"href" in p && !current && !paying ? (
-                      <>
-                        <Button
-                          variant={"highlighted" in p && p.highlighted ? "brand" : "outline"}
-                          className="w-full"
-                          nativeButton={false}
-                          // A plain link, not next/link: the client router would
-                          // fetch this route handler and then navigate again,
-                          // opening two Checkout Sessions per click.
-                          render={<a href={p.href} />}
-                        >
-                          {ctaLabel(p.name)}
-                        </Button>
-                        {apiReady && isPaidPlan(p.key) && (
-                          <p className="mt-2 text-xs text-muted-foreground">{renewalSentence(p.key, offer, formatDate)}</p>
-                        )}
-                      </>
-                    ) : current ? (
-                      <div className="text-center text-xs text-muted-foreground">Current plan</div>
-                    ) : null}
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-        </CardContent>
-      </Card>
+      <section id="pricing" aria-label="Available plans" className="scroll-mt-5 pt-4">
+        <div className="mx-auto mb-6 max-w-2xl text-center">
+          <h2 className="font-heading text-3xl font-bold tracking-tight">Choose your coverage</h2>
+          <p className="mt-2 text-sm leading-relaxed text-balance text-muted-foreground">
+            Prices in CAD. {trialInfo}
+          </p>
+        </div>
+        <PlanOptions
+          firstCard={ft?.cardRequired ? undefined : "trial"}
+          current={plan}
+          trialEnded={ft?.ended}
+          actions={{ weekly: planAction("weekly"), monthly: planAction("monthly") }}
+          trialInfo={trialInfo}
+          cancellationInfo={apiReady
+            ? "Use the cancellation control under Your plan. Cancel before the trial ends to avoid the first charge. For a paid subscription, access continues until the end of your billing period."
+            : "Use the link in your Stripe email to manage or cancel your subscription. Cancel before your trial ends to avoid the first charge."}
+        />
+      </section>
     </div>
   )
 }
