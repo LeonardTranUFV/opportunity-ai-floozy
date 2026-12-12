@@ -2,11 +2,15 @@ import Link from "next/link"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { EmptyState } from "@/components/ui/empty-state"
-import { Activity, Target, MessageSquare, ListChecks, Compass, Flame, MessageCircle, Send } from "lucide-react"
+import { ArrowRight, Compass, Inbox, MapPin, MessageCircle, Send } from "lucide-react"
 import { createClient } from "@/lib/supabase/server"
 import { RecentAlertsList } from "@/components/dashboard/recent-alerts-list"
 import { LocationMapSheet } from "@/components/dashboard/location-map-sheet"
-import { CallFirst } from "@/components/dashboard/call-first"
+import { LeadOverview } from "@/components/dashboard/lead-overview"
+import { BillingNotice } from "@/components/dashboard/billing-notice"
+import { DismissibleNotice } from "@/components/dashboard/dismissible-notice"
+import { getSubscriptionSummary } from "@/lib/entitlement"
+import { formatRelative } from "@/lib/format-date"
 import { SetupChecklist } from "@/components/dashboard/setup-checklist"
 import { isPrivacyMode, maskName } from "@/lib/privacy-mode"
 import { listSessions } from "@/lib/session-store"
@@ -25,12 +29,12 @@ export default async function Home() {
   // it. Six head-only count queries were cheaper per call, but they counted
   // duplicates — the tiles said 706 where the customer had 223 leads. The
   // collapse needs rows, so the rows are fetched once and counted in memory.
-  const [{ data: allOpportunities }, { count: communitiesMonitored }, { data: allGroups }] =
+  const [{ data: allOpportunities, error: leadsError }, { count: communitiesMonitored }, { data: allGroups }] =
     await Promise.all([
       supabase
         .from("opportunities")
         .select(
-          "id, agent_id, author_name, ai_summary, content, status, urgency, location_mentioned, platform, post_url, author_profile_url, comment_sent_at, dm_sent_at, created_at, posts:source_post_id(posted_at, scraped_at)"
+          "id, agent_id, source_posted_at, author_name, ai_summary, content, status, urgency, location_mentioned, platform, post_url, author_profile_url, comment_sent_at, dm_sent_at, created_at, posts:source_post_id(posted_at, scraped_at)"
         )
         .order("created_at", { ascending: false }),
       supabase.from("groups").select("*", { count: "exact", head: true }).eq("active", true),
@@ -38,7 +42,7 @@ export default async function Home() {
     ])
 
   const leads = dedupeOpportunities(allOpportunities ?? [])
-  const highIntentCount = leads.filter((o) => o.urgency === "asap" || o.urgency === "high").length
+  const highIntentCount = leads.filter((o) => o.status !== "lost" && (o.urgency === "asap" || o.urgency === "high")).length
   const activeConversations = leads.filter((o) => o.status === "qualified").length
   const pendingReview = leads.filter((o) => o.status === "new").length
   const commentsSent = leads.filter((o) => o.comment_sent_at).length
@@ -46,10 +50,8 @@ export default async function Home() {
   const recentOpportunities = leads.slice(0, 20)
   const locationsData = leads.filter((o) => o.location_mentioned).map((o) => ({ location_mentioned: o.location_mentioned }))
 
-  // post counts per monitored group (small dataset, fine to do client-side)
+  // Read post totals for the four sources shown below.
   const groupIds = (allGroups ?? []).map((g) => g.id)
-  const postCountByGroup = await countPostsByGroup(supabase, groupIds)
-  const monitoredGroups = (allGroups ?? []).map((g) => ({ ...g, post_count: postCountByGroup.get(g.id) ?? 0 }))
 
   const locationCounts = new Map<string, number>()
   for (const row of locationsData ?? []) {
@@ -69,6 +71,10 @@ export default async function Home() {
     { count: postCount },
     { count: anySourceCount },
     sessions,
+    postCountByGroup,
+    privacyMode,
+    subscription,
+    credits,
   ] = await Promise.all([
     supabase.from("agents").select("*", { count: "exact", head: true }),
     supabase.from("posts").select("*", { count: "exact", head: true }),
@@ -84,7 +90,12 @@ export default async function Home() {
      * the service role and scopes to this user explicitly.
      */
     user ? listSessions(user.id) : Promise.resolve([]),
+    countPostsByGroup(supabase, groupIds),
+    isPrivacyMode(supabase),
+    user ? getSubscriptionSummary(supabase, user.id) : null,
+    user ? supabase.from("user_credits").select("balance, plan").eq("user_id", user.id).maybeSingle() : null,
   ])
+  const monitoredGroups = (allGroups ?? []).map((g) => ({ ...g, post_count: postCountByGroup.get(g.id) ?? 0 }))
   const connectedCount = sessions.filter((s) => s.status === "active").length
   const setupState = {
     /**
@@ -107,117 +118,96 @@ export default async function Home() {
     hasScrapedPosts: (connectedCount ?? 0) > 0 || (postCount ?? 0) > 0,
     hasSources: (anySourceCount ?? 0) > 0,
     hasAgents: (agentCount ?? 0) > 0,
-    hasOpportunities: (pendingReview ?? 0) + (highIntentCount ?? 0) + (activeConversations ?? 0) > 0,
+    hasOpportunities: leads.length > 0,
   }
 
-  // Masked once, here, so every card downstream inherits it. Masking inside
-  // each card instead would mean one of them eventually gets missed.
-  const privacyMode = await isPrivacyMode(supabase)
-  const recentAlerts = (recentOpportunities ?? []).map((o) => ({
-    ...o,
+  // Only pass the fields displayed in the recent list across the client boundary.
+  const recentAlerts = recentOpportunities.map((o) => ({
+    id: o.id,
+    urgency: o.urgency,
+    ai_summary: o.ai_summary,
+    content: o.content,
+    location_mentioned: o.location_mentioned,
+    platform: o.platform,
+    post_url: o.post_url,
+    created_at: o.created_at,
     author_name: maskName(o.author_name, privacyMode),
-    // PostgREST types a to-one join as an array; it is one row or none.
-    posts: (Array.isArray(o.posts) ? (o.posts[0] ?? null) : o.posts) as
-      | { posted_at: string | null; scraped_at: string | null }
-      | null,
   }))
 
-  // recentAlerts is already newest-first, so the first urgent one is
-  // also the freshest — which is exactly the one worth calling first.
-  const callFirstLead =
-    recentAlerts.find((o) => o.urgency === "asap") ??
-    recentAlerts.find((o) => o.urgency === "high") ??
-    null
+  // Prefer urgent, untouched leads. Never ask someone to contact a lead
+  // they already replied to, even if its pipeline status is still "new".
+  const waiting = leads.filter((o) => o.status === "new" && !o.comment_sent_at && !o.dm_sent_at).slice(0, 20)
+  const match = waiting.find((o) => o.urgency === "asap")
+    ?? waiting.find((o) => o.urgency === "high")
+    ?? waiting[0]
+  const post = Array.isArray(match?.posts) ? match.posts[0] : match?.posts
+  const posted = post?.posted_at || match?.source_posted_at
+  const timestamp = posted || post?.scraped_at || match?.created_at
 
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-1">
-        <h2 className="font-heading text-3xl font-bold tracking-tight">Today&apos;s Opportunities</h2>
-        <p className="text-muted-foreground">Here is your daily AI digest.</p>
-      </div>
+    <div className="mx-auto flex max-w-7xl flex-col gap-4 [overflow-wrap:anywhere] sm:gap-5">
+      {leadsError ? (
+        <div role="alert" className="rounded-xl bg-card p-5 ring-1 ring-border">
+          We couldn’t load your leads. <Link href="/opportunities" className="underline">Open opportunities</Link>
+        </div>
+      ) : (
+        <LeadOverview
+          pending={pendingReview}
+          highIntent={highIntentCount}
+          qualified={activeConversations}
+          sources={communitiesMonitored}
+          hasLeads={setupState.hasOpportunities}
+        />
+      )}
 
-      <SetupChecklist state={setupState} />
+      {user && subscription && (
+        <BillingNotice userId={user.id} subscription={subscription} credits={credits?.data ?? null} />
+      )}
 
-      <CallFirst lead={callFirstLead} />
+      {!leadsError && <SetupChecklist state={setupState} />}
 
-      {/* Two-up on a phone. These are small numbers, and four of them stacked
-          full-width pushed the first real content a screen and a half down.
-          The icon tiles step aside below sm to give the labels their width. */}
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-        <Link href="/opportunities?highIntent=1" className="block">
-          <Card className="overflow-hidden transition-all hover:shadow-md hover:ring-1 hover:ring-brand/20">
-            <CardContent className="flex items-start justify-between">
-              <div className="flex flex-col gap-1">
-                <span className="text-sm font-medium text-muted-foreground">High Intent Leads</span>
-                <span className="font-heading text-2xl font-semibold tracking-tight">{highIntentCount ?? 0}</span>
-                <span className="text-xs text-muted-foreground">ASAP or high-urgency leads</span>
+      {user && match && (
+        <DismissibleNotice storageKey={`dashboard:match:${user.id}`} version={match.id} label="lead suggestion">
+          <div className="flex flex-col gap-3 rounded-2xl bg-card py-5 pr-12 pl-5 ring-1 ring-blue-500/35 sm:pl-6 lg:flex-row lg:items-center lg:gap-6 lg:pr-16">
+            <div className="min-w-0 flex-1">
+              <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                <span className="font-semibold tracking-wider text-blue-700 uppercase dark:text-blue-300">
+                  {match.urgency === "asap" ? "ASAP request" : match.urgency === "high" ? "High intent" : "Next to review"}
+                </span>
+                {timestamp && Number.isFinite(Date.parse(timestamp)) && (
+                  <span className="text-muted-foreground">{posted ? "Posted" : "Found"} {formatRelative(timestamp)}</span>
+                )}
               </div>
-              <div className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-rose-500/10 text-rose-600 ring-1 ring-rose-500/15 sm:flex dark:text-rose-400">
-                <Target className="h-5 w-5" />
-              </div>
-            </CardContent>
-          </Card>
-        </Link>
-        <Link href="/opportunities?status=qualified" className="block">
-          <Card className="overflow-hidden transition-all hover:shadow-md hover:ring-1 hover:ring-brand/20">
-            <CardContent className="flex items-start justify-between">
-              <div className="flex flex-col gap-1">
-                <span className="text-sm font-medium text-muted-foreground">Active Conversations</span>
-                <span className="font-heading text-2xl font-semibold tracking-tight">{activeConversations ?? 0}</span>
-                <span className="text-xs text-muted-foreground">Approved leads</span>
-              </div>
-              <div className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-500/10 text-blue-600 ring-1 ring-blue-500/15 sm:flex dark:text-blue-400">
-                <MessageSquare className="h-5 w-5" />
-              </div>
-            </CardContent>
-          </Card>
-        </Link>
-        <Link href="/opportunities?status=new" className="block">
-          <Card className="overflow-hidden transition-all hover:shadow-md hover:ring-1 hover:ring-brand/20">
-            <CardContent className="flex items-start justify-between">
-              <div className="flex flex-col gap-1">
-                <span className="text-sm font-medium text-muted-foreground">Pending Review</span>
-                <span className="font-heading text-2xl font-semibold tracking-tight">{pendingReview ?? 0}</span>
-                <span className="text-xs text-muted-foreground">Leads awaiting your decision</span>
-              </div>
-              <div className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-500/10 text-amber-600 ring-1 ring-amber-500/15 sm:flex dark:text-amber-400">
-                <ListChecks className="h-5 w-5" />
-              </div>
-            </CardContent>
-          </Card>
-        </Link>
-        <Link href="/communities" className="block">
-          <Card className="overflow-hidden transition-all hover:shadow-md hover:ring-1 hover:ring-brand/20">
-            <CardContent className="flex items-start justify-between">
-              <div className="flex flex-col gap-1">
-                <span className="text-sm font-medium text-muted-foreground">Sources monitored</span>
-                <span className="font-heading text-2xl font-semibold tracking-tight">{communitiesMonitored ?? 0}</span>
-                <span className="text-xs text-muted-foreground">Active sources being monitored</span>
-              </div>
-              <div className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-600 ring-1 ring-emerald-500/15 sm:flex dark:text-emerald-400">
-                <Activity className="h-5 w-5" />
-              </div>
-            </CardContent>
-          </Card>
-        </Link>
-      </div>
+              <h3 className="line-clamp-2 font-heading text-lg leading-snug font-semibold tracking-tight">
+                {privacyMode ? "A lead is ready for review" : match.ai_summary || match.content}
+              </h3>
+              <p className="mt-1.5 text-sm text-muted-foreground">
+                {[maskName(match.author_name, privacyMode), match.location_mentioned, match.platform].filter(Boolean).join(" · ")}
+              </p>
+            </div>
+            <Link href={`/opportunities?id=${match.id}`}
+              className="inline-flex h-10 w-fit shrink-0 items-center gap-2 rounded-lg bg-blue-600 px-4 text-sm font-semibold text-white hover:bg-blue-700 motion-safe:transition-colors">
+              Open lead <ArrowRight aria-hidden className="size-4" />
+            </Link>
+          </div>
+        </DismissibleNotice>
+      )}
 
-      {/* The spans belong to the 7-column layout only. Unprefixed, they were
-          applied at every width: on a phone's single column, "span 4" and
-          "span 3" conjure implicit tracks, so the second card rendered at
-          three-quarters width with a gutter of nothing beside it. */}
-      <div className="grid gap-4 lg:grid-cols-7">
-        <Card className="lg:col-span-4">
-          <CardHeader>
-            <CardTitle>Recent Alerts</CardTitle>
-            <CardDescription>Latest leads your agents found.</CardDescription>
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+        <Card className="min-w-0 rounded-2xl sm:[--card-spacing:--spacing(6)]">
+          <CardHeader className="flex items-center justify-between">
+            <CardTitle className="text-lg font-semibold tracking-tight">Recent leads</CardTitle>
+            <Link href="/opportunities" className="text-sm font-medium text-blue-700 hover:underline dark:text-blue-300">
+              View all
+            </Link>
           </CardHeader>
-          <CardContent>
-            {!recentOpportunities || recentOpportunities.length === 0 ? (
-              <EmptyState
-                icon={Activity}
-                title="No leads yet"
-                description="Check your sources for new posts to populate this feed."
+          <CardContent className="min-w-0 [&_[role=link]]:flex-wrap [&_[role=link]]:gap-2 sm:[&_[role=link]]:gap-4 [&_[role=link]>div.flex-1]:min-w-[min(100%,11rem)] [&_[role=link]>div.flex-1>div]:flex-wrap [&_[role=link]>div.flex-1>p:nth-child(2)]:line-clamp-3">
+            {leadsError ? (
+              <p className="text-sm text-muted-foreground">Recent leads are unavailable.</p>
+            ) : recentAlerts.length === 0 ? (
+              <EmptyState icon={Inbox} title="No leads yet"
+                description="New matches will appear here. You can also scan posts from your sources."
+                action={<Link href="/agents" className="font-medium underline underline-offset-4">View AI agents</Link>}
               />
             ) : (
               <RecentAlertsList leads={recentAlerts} />
@@ -225,83 +215,61 @@ export default async function Home() {
           </CardContent>
         </Card>
 
-        <Card className="lg:col-span-3">
-          <CardHeader>
-            <CardTitle>Sources you&apos;re watching</CardTitle>
-            <CardDescription>Sources actively being monitored for opportunities.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-1">
-              {monitoredGroups.length === 0 && (
-                <EmptyState icon={Compass} title="No groups added yet" />
-              )}
-              {monitoredGroups.map((g) => (
-                <Link
-                  key={g.id}
-                  href="/communities"
-                  className="flex items-center gap-3 rounded-lg p-2 -mx-2 transition-colors hover:bg-muted/50"
-                >
-                  <div className="flex-1 space-y-1 min-w-0">
-                    <p className="truncate text-sm font-medium leading-none">{g.name}</p>
-                    <p className="text-xs text-muted-foreground">{g.post_count} posts collected</p>
+        <div className="grid min-w-0 content-start gap-5">
+          <Card className="rounded-2xl sm:[--card-spacing:--spacing(5)]">
+            <CardHeader>
+              <CardTitle className="text-lg font-semibold tracking-tight">Outreach sent</CardTitle>
+            </CardHeader>
+            <CardContent className="grid grid-cols-2 divide-x">
+              {[
+                { icon: MessageCircle, value: commentsSent, label: "Comments" },
+                { icon: Send, value: dmsSent, label: "Direct messages" },
+              ].map(({ icon: Icon, value, label }) => (
+                <div key={label} className="last:pl-5">
+                  <div className="flex items-center gap-2 font-heading text-2xl font-semibold tabular-nums">
+                    <Icon aria-hidden className="size-4 text-blue-600 dark:text-blue-300" />
+                    {leadsError ? "Unavailable" : value}
                   </div>
-                  <Badge variant="outline" className="shrink-0 capitalize">
-                    {g.platform}
-                  </Badge>
+                  <span className="text-xs text-muted-foreground">{label}</span>
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+
+          <Card className="rounded-2xl sm:[--card-spacing:--spacing(5)]">
+            <CardHeader>
+              <CardTitle className="text-lg font-semibold tracking-tight">Active sources</CardTitle>
+            </CardHeader>
+            <CardContent>
+              {monitoredGroups.length === 0 && <EmptyState icon={Compass} title="No active sources" className="py-5" />}
+              {monitoredGroups.map((g) => (
+                <Link key={g.id} href="/communities" className="flex items-center gap-3 rounded-lg py-2 hover:bg-muted/50">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-medium">{g.name}</p>
+                    <p className="text-xs text-muted-foreground">{g.post_count} {g.post_count === 1 ? "post" : "posts"} collected</p>
+                  </div>
+                  <Badge variant="outline" className="shrink-0 capitalize">{g.platform}</Badge>
                 </Link>
               ))}
-            </div>
-            <Link
-              href="/communities"
-              className="mt-2 flex items-center text-sm text-brand underline decoration-dotted underline-offset-4 hover:text-brand/80"
-            >
-              View all sources →
-            </Link>
-          </CardContent>
-        </Card>
+              <Link href="/communities" className="mt-3 inline-flex items-center gap-2 font-medium text-blue-700 hover:underline dark:text-blue-300">
+                Manage sources <ArrowRight aria-hidden className="size-4" />
+              </Link>
+            </CardContent>
+          </Card>
+        </div>
       </div>
-
-      <Card>
+      <Card className="rounded-2xl sm:[--card-spacing:--spacing(5)]">
         <CardHeader>
-          <CardTitle>Outreach Sent</CardTitle>
-          <CardDescription>Personalized comments and DMs sent directly from this app.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="grid grid-cols-2 gap-4">
-            <div className="flex items-center gap-3 rounded-lg border border-border p-3">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand/10 text-brand ring-1 ring-brand/15">
-                <MessageCircle className="h-5 w-5" />
-              </div>
-              <div className="flex flex-col">
-                <span className="text-2xl font-bold tracking-tight">{commentsSent ?? 0}</span>
-                <span className="text-xs text-muted-foreground">Comments posted</span>
-              </div>
-            </div>
-            <div className="flex items-center gap-3 rounded-lg border border-border p-3">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand/10 text-brand ring-1 ring-brand/15">
-                <Send className="h-5 w-5" />
-              </div>
-              <div className="flex flex-col">
-                <span className="text-2xl font-bold tracking-tight">{dmsSent ?? 0}</span>
-                <span className="text-xs text-muted-foreground">DMs sent</span>
-              </div>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Flame className="h-4 w-4 text-brand" />
-            Opportunity Heat Map
+          <CardTitle className="flex items-center gap-2 text-lg font-semibold tracking-tight">
+            <MapPin aria-hidden className="size-4 text-blue-600 dark:text-blue-300" />
+            Leads by location
           </CardTitle>
-          <CardDescription>Where demand is concentrated, across all leads and opportunities.</CardDescription>
+          <CardDescription>Select a location to see its leads or open the map.</CardDescription>
         </CardHeader>
         <CardContent>
           {heatMap.length === 0 ? (
             <p className="text-sm text-muted-foreground">
-              No locations extracted yet — they show up here as leads and opportunities mention them.
+              {leadsError ? "Locations are unavailable." : "Locations appear when a lead mentions a place."}
             </p>
           ) : (
             <div className="flex flex-col gap-1">
@@ -319,7 +287,7 @@ export default async function Home() {
                   </Link>
                   <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
                     <div
-                      className="h-full rounded-full bg-gradient-to-r from-brand/70 to-brand transition-all"
+                      className="h-full rounded-full bg-linear-to-r from-blue-600 to-teal-400 motion-safe:animate-in motion-safe:slide-in-from-left-full motion-safe:duration-500"
                       style={{ width: `${Math.max((count / maxHeat) * 100, 4)}%` }}
                     />
                   </div>
