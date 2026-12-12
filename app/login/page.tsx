@@ -39,25 +39,29 @@ export default function LoginPage() {
     setError(null)
     setMessage(null)
 
-    if (usePassword) {
-      const { error } = await supabase.auth.signInWithPassword({ email, password })
-      setLoading(false)
-      if (error) {
-        setError(error.message)
+    try {
+      if (usePassword) {
+        const { error } = await supabase.auth.signInWithPassword({ email, password })
+        if (error) {
+          setError(/failed to fetch|networkerror/i.test(error.message) ? "Cannot reach sign-in. Check your connection and try again." : error.message)
+          return
+        }
+        router.push("/")
+        router.refresh()
         return
       }
-      router.push("/")
-      router.refresh()
-      return
-    }
 
-    const { error } = await supabase.auth.signInWithOtp({
-      email,
-      options: { emailRedirectTo: `${window.location.origin}/` },
-    })
-    setLoading(false)
-    if (error) setError(error.message)
-    else setMessage(`Link sent to ${email}. It signs you straight in — no password needed.`)
+      const { error } = await supabase.auth.signInWithOtp({
+        email,
+        options: { emailRedirectTo: `${window.location.origin}/auth/callback` },
+      })
+      if (error) setError(/failed to fetch|networkerror/i.test(error.message) ? "Cannot reach sign-in. Check your connection and try again." : error.message)
+      else setMessage(`Link sent to ${email}. It signs you straight in — no password needed.`)
+    } catch {
+      setError("Cannot reach sign-in. Check your connection and try again.")
+    } finally {
+      setLoading(false)
+    }
   }
 
   return (

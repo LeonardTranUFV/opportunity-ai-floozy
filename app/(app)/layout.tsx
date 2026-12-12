@@ -1,3 +1,4 @@
+import { localReview } from "@/lib/local-review"
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar"
 import { AppSidebar } from "@/components/app-sidebar"
 import { PageTitle } from "@/components/page-title"
@@ -32,9 +33,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // page behind it is already warm once they accept.
   const consent = user ? await getConsent(supabase, user.id) : null
 
-  const switcher = user ? await getSwitcher(user) : null
+  const switcher = user && !localReview ? await getSwitcher(user) : null
   const operatorInClientAccount = !!switcher?.viewing
-  const openGroupRequests = userIsAdmin ? await countOpenGroupRequests() : 0
+  const openGroupRequests = userIsAdmin && !localReview ? await countOpenGroupRequests() : 0
 
   let credits: { balance: number; allowance: number } | null = null
   // Where they stand with billing, for the header badge. Asked for by name:
@@ -50,17 +51,17 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     // grants once, keyed off its own transaction record.
     // Not on an operator's visit: looking at an account must not start its
     // free trial's clock.
-    const trialStarted = !operatorInClientAccount && (await ensureTrialCredits(supabase, user.id))
+    const trialStarted = !localReview && !operatorInClientAccount && (await ensureTrialCredits(supabase, user.id))
     // Social signups must sync before checkout, even when credits are
     // deferred. A failed push leaves the account eligible for a retry.
-    if (!operatorInClientAccount && !userIsAdmin && !user.app_metadata?.oa_account_synced &&
+    if (!localReview && !operatorInClientAccount && !userIsAdmin && !user.app_metadata?.oa_account_synced &&
         (trialStarted || user.user_metadata?.oa_funnel === "start")) {
       await pushAccountToGhl(user)
     }
     // And the credits their plan includes, if they are paying. Reconciled here
     // rather than granted by the Stripe webhook, because the webhook is the
     // part that can silently not happen — see ensurePlanCredits.
-    if (!operatorInClientAccount) await ensurePlanCredits(supabase, user.id)
+    if (!localReview && !operatorInClientAccount) await ensurePlanCredits(supabase, user.id)
     // After the grant above, which is what starts the free trial's clock — read
     // first, a brand-new account's first page would show no trial at all.
     subscription = await getSubscriptionSummary(supabase, user.id)
@@ -101,7 +102,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           </div>
         </header>
         {/* pb-24 on mobile keeps the last card clear of the fixed bottom bar. */}
-        <main className="flex-1 overflow-y-auto p-4 pb-24 md:p-6 md:pb-6 lg:p-8">{children}</main>
+        <main className="flex-1 overflow-y-auto p-4 pb-24 md:p-6 md:pb-6 lg:p-8">
+          {localReview && <p className="mb-4 text-sm text-muted-foreground">Local preview uses your real account. Connected account counts and automatic credit updates are unavailable.</p>}
+          {children}
+        </main>
       </div>
       <MobileNav />
       <TourOverlay />

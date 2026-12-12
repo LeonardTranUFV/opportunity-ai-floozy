@@ -1,3 +1,4 @@
+import { localReview } from "@/lib/local-review"
 import Link from "next/link"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
@@ -89,7 +90,7 @@ export default async function Home() {
      * unticked for every customer who had connected. listSessions reads with
      * the service role and scopes to this user explicitly.
      */
-    user ? listSessions(user.id) : Promise.resolve([]),
+    user && !localReview ? listSessions(user.id) : Promise.resolve([]),
     countPostsByGroup(supabase, groupIds),
     isPrivacyMode(supabase),
     user ? getSubscriptionSummary(supabase, user.id) : null,
