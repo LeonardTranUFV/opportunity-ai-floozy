@@ -25,6 +25,8 @@ import { ManageSubscription } from "@/components/billing/manage-subscription"
 
 /** What came back from Stripe Checkout or a refused checkout, as a banner. */
 const CHECKOUT_NOTICES: Record<string, string> = {
+  unavailable: "Card checkout is unavailable right now. Your account is saved and nothing was charged.",
+  ineligible: "We could not confirm another free trial. Review the regular plan price before continuing.",
   failed: "Checkout couldn't start just now. Nothing was charged — try again in a minute.",
   busy: "Too many checkout attempts in a row. Wait a few minutes and try again.",
   already: "You already have a plan, so a second checkout was stopped. Manage it below.",
@@ -59,9 +61,9 @@ const CREDIT_USES = [
 ]
 
 export default async function BillingPage(props: {
-  searchParams: Promise<{ purchased?: string; started?: string; checkout?: string }>
+  searchParams: Promise<{ purchased?: string; started?: string; checkout?: string; trial?: string }>
 }) {
-  const { purchased, started, checkout } = await props.searchParams
+  const { purchased, started, checkout, trial } = await props.searchParams
   const supabase = await createClient()
   const {
     data: { user },
@@ -97,7 +99,7 @@ export default async function BillingPage(props: {
   // sentence beside each button, so it never promises a trial they won't get.
   const ft = subscription.freeTrial
   const offer: TrialOffer = trialOffer({
-    hadSubscription: !!subscriptionId,
+    hadSubscription: !!subscriptionId || checkout === "ineligible",
     cardRequired: !!ft?.cardRequired,
     noCardTrial: ft && !ft.cardRequired ? { endsAt: ft.endsAt } : null,
   })
@@ -110,11 +112,12 @@ export default async function BillingPage(props: {
           ? `Add card · free until ${formatDate(offer.end)}`
           : `Choose ${name.toLowerCase()}`
   const paying = subscription.state === "trialing" || subscription.state === "active" || subscription.state === "past_due"
+  const fromSocial = user.user_metadata?.oa_funnel === "start"
   const planAction = (id: PaidPlan) => {
-    if (paying || id === plan) return undefined
+    if (paying || id === plan || (fromSocial && !apiReady)) return undefined
     return {
       label: ctaLabel(id),
-      href: `/api/checkout?plan=${id}`,
+      href: `/api/checkout?plan=${id}${apiReady && offer.kind === "days" ? "&offer=7days" : ""}`,
       terms: apiReady
         ? renewalSentence(id, offer, formatDate)
         : `3 days free after adding a card, then ${PLAN_PRICES[id].long} automatically until cancelled. Cancel using your Stripe email before the trial ends to avoid a charge.`,
@@ -122,6 +125,7 @@ export default async function BillingPage(props: {
   }
   const checkoutNotice = checkout ? CHECKOUT_NOTICES[checkout] : undefined
 
+  const showOffer = trial === "start" && !paying && offer.kind === "days" && apiReady && ft?.cardRequired
   const balance = creditsRow.data?.balance ?? 0
   const allowance = PLAN_ALLOWANCES[creditsRow.data?.plan ?? plan] ?? PLAN_ALLOWANCES.trial
   const pct = allowance > 0 ? Math.max(0, Math.min(100, (balance / allowance) * 100)) : 0
@@ -131,7 +135,7 @@ export default async function BillingPage(props: {
   const trialInfo = paying
     ? "You already have a subscription. To switch plans, cancel your current subscription first and wait for it to end."
     : !apiReady
-      ? "Paid plans include a 3-day trial from the day you add your card."
+      ? fromSocial ? "Card checkout is not available yet." : "Paid plans include a 3-day trial from the day you add your card."
       : offer.kind === "days"
         ? `Each plan starts with ${offer.days} days free. Your card is charged automatically when the trial ends unless you cancel.`
         : offer.kind === "until"
@@ -152,6 +156,22 @@ export default async function BillingPage(props: {
         </div>
       )}
 
+      {showOffer && (
+        <section className="rounded-3xl border border-blue-200 bg-blue-50 p-6 text-slate-950 sm:p-8">
+          <p className="text-sm font-semibold text-blue-700">Account created · Step 2 of 2</p>
+          <h2 className="mt-2 text-3xl font-semibold tracking-tight">Start your seven free days</h2>
+          <p className="mt-3 max-w-xl text-sm leading-6">
+            Add your card securely with Stripe. Pay $0 today, then CAD {PLAN_PRICES.monthly.short} automatically
+            until you cancel. Cancel in Billing before your trial ends to pay nothing.
+          </p>
+          <div className="mt-5 flex flex-wrap items-center gap-5">
+            <a href="/api/checkout?plan=monthly&offer=7days" className="rounded-full bg-blue-700 px-6 py-3 font-semibold text-white hover:bg-blue-800">
+              Continue to secure checkout
+            </a>
+            <a href="#pricing" className="text-sm font-medium underline underline-offset-4">Compare plans</a>
+          </div>
+        </section>
+      )}
       {isPaidPlan(started) && subscription.state === "free" && (
         <div className="flex items-start gap-3 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-4 py-3 text-sm">
           <Check className="mt-0.5 size-4 shrink-0 text-emerald-600 dark:text-emerald-400" />

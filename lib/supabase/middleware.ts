@@ -21,7 +21,9 @@ const PUBLIC_PATHS = [
   // has never signed in — sending them to /login first is the funnel leak the
   // whole page exists to remove.
   "/scan",
-  // The waitlist every ad links to ("Your first 7 days are free").
+  // Public social landing page and its two instructional videos.
+  "/demos/find.mp4",
+  "/demos/reply.mp4",
   "/start",
   "/auth/callback",
   "/auth/confirm",

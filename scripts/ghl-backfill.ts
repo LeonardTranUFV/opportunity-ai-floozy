@@ -10,7 +10,7 @@
 //   npx tsx scripts/ghl-backfill.ts --send --limit 1      # just one, to try it
 //
 // Accounts: confirmed email, trial started (a trial_grant credit row), not an
-// operator (ADMIN_USER_IDS / ADMIN_EMAILS) and not a Floozy collector. Tag oa-signup
+// operator (ADMIN_USER_IDS / ADMIN_EMAILS) and not a Floozy collector. Tag oa-account
 // (plus oa-test for +oatest / +oademo aliases). GHL upserts by email, so running it
 // twice updates the same contacts rather than duplicating them.
 
@@ -30,11 +30,11 @@ config({ path: path.resolve(__dirname, "..", value("--env") ?? ".env") });
 
 async function main() {
   // Imported after dotenv so the modules read the loaded env.
-  const { ghlConfig, pushToGhl, signupPerson } = await import("../lib/ghl");
+  const { ghlConfig, pushToGhl } = await import("../lib/ghl");
   const { planSignupBackfill } = await import("../lib/ghl-backfill");
   const { isAdminIdentity } = await import("../lib/privileges");
   const { collectorIds } = await import("../lib/floozy-collect");
-  const { signupName } = await import("../lib/signup-ghl");
+  const { accountPerson } = await import("../lib/signup-ghl");
   const { waitlistPerson, WAITLIST_TRADES } = await import("../lib/waitlist");
 
   const send = flag("--send");
@@ -77,7 +77,7 @@ async function main() {
   console.log(`  no trial started       : ${plan.noTrial}`);
   console.log(`  email not confirmed    : ${plan.unconfirmed}`);
   console.log(`  operator / collector   : ${plan.operators}`);
-  console.log(`  to send (oa-signup)    : ${plan.send.length}  (of which test aliases, also oa-test: ${plan.testAliases})`);
+  console.log(`  to send (oa-account)    : ${plan.send.length}  (of which test aliases, also oa-test: ${plan.testAliases})`);
 
   let waitlistRows: Record<string, unknown>[] = [];
   if (flag("--waitlist")) {
@@ -97,7 +97,7 @@ async function main() {
   let ok = 0;
   let failed = 0;
   for (const u of plan.send.slice(0, limit)) {
-    const r = await pushToGhl(signupPerson({ email: u.email!, name: signupName(u) }), { config: ghl });
+    const r = await pushToGhl(accountPerson(u)!, { config: ghl });
     if (r.ok) ok++;
     else failed++;
   }

@@ -9,7 +9,7 @@ export const metadata = {
 
 // Bumping this is not cosmetic — TERMS_VERSION in lib/consent.ts must match,
 // and a change here means existing users are asked to accept again.
-const LAST_UPDATED = "December 9, 2026"
+const LAST_UPDATED = "December 12, 2026"
 
 export default function TermsPage() {
   return (

@@ -64,7 +64,8 @@ export async function GET(request: Request) {
     // Come back here once they have an account, so the click that started
     // checkout still ends at checkout.
     const signup = new URL("/signup", siteUrl());
-    signup.searchParams.set("next", `/api/checkout?plan=${plan}`);
+    const guard = new URL(request.url).searchParams.get("offer") === "7days" ? "&offer=7days" : "";
+    signup.searchParams.set("next", `/api/checkout?plan=${plan}${guard}`);
     return NextResponse.redirect(signup);
   }
 
@@ -76,6 +77,8 @@ export async function GET(request: Request) {
   const billing = (query: string) => NextResponse.redirect(new URL(`/billing?${query}`, siteUrl()), 303);
 
   if (!stripeApiReady()) {
+    // Social traffic must never fall through to the legacy three-day links.
+    if (user.user_metadata?.oa_funnel === "start" || new URL(request.url).searchParams.get("offer") === "7days") return billing("trial=start&checkout=unavailable");
     const checkout = new URL(PAYMENT_LINKS[plan]);
     checkout.searchParams.set("client_reference_id", user.id);
     if (user.email) checkout.searchParams.set("prefilled_email", user.email);
@@ -83,12 +86,13 @@ export async function GET(request: Request) {
     return NextResponse.redirect(checkout, 303);
   }
 
-  const { data: existing } = await supabase
+  const { data: existing, error: lookupError } = await supabase
     .from("subscriptions")
     .select("status, stripe_customer_id, stripe_subscription_id")
     .eq("user_id", user.id)
     .maybeSingle();
 
+  if (lookupError) return billing("checkout=failed");
   // Already on a plan: a second checkout would bill them twice.
   if (existing && LIVE_STATUSES.has(existing.status as string)) return billing("checkout=already");
 
@@ -104,6 +108,9 @@ export async function GET(request: Request) {
     noCardTrial: trial.endsAt && !trial.cardRequired ? { endsAt: trial.endsAt } : null,
   });
 
+  if (new URL(request.url).searchParams.get("offer") === "7days" && offer.kind !== "days") {
+    return billing("checkout=ineligible");
+  }
   const priceId = plan === "weekly" ? process.env.STRIPE_PRICE_WEEKLY : process.env.STRIPE_PRICE_MONTHLY;
   const params = subscriptionCheckoutParams({
     plan,

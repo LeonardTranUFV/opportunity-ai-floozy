@@ -33,11 +33,11 @@ export function accountPerson(user: SignupUser): GhlPerson | null {
     source: "Opportunity AI app sign-up",
     ...(social && {
       phone,
-      fields: { oa_sms_consent: sms ? "yes" : "no" },
+      fields: { oa_sms_consent: sms ? "yes" : "no", oa_source: source, oa_consent_at: new Date().toISOString() },
       smsAllowed: sms ? undefined : false,
     }),
     note: social
-      ? `Verified Opportunity AI account via ${source}. SMS consent: ${sms ? SIGNUP_SMS_TEXT : "No"}`
+      ? `Verified Opportunity AI account via ${source}. Recorded ${new Date().toISOString()}. SMS consent: ${sms ? SIGNUP_SMS_TEXT : "No"}`
       : "Verified Opportunity AI account.",
   };
 }

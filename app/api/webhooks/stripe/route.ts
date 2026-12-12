@@ -1,4 +1,7 @@
 import { NextResponse } from "next/server";
+import { pushSignupToGhl } from "@/lib/signup-ghl";
+import { ghlConfig } from "@/lib/ghl";
+import { isFullTrial } from "@/lib/confirmed-trial";
 import crypto from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { grantCredits } from "@/lib/credits";
@@ -240,18 +243,43 @@ export async function POST(request: Request) {
       // have arrived and been dropped. See fetchSubscription.
       const live = subscriptionId ? await fetchSubscription(subscriptionId) : null;
 
-      await admin.from("subscriptions").upsert(
+      // Existing payment links can run without an API key. Preserve their
+      // signed checkout linkage, but never use that fallback to trigger W5.
+      const legacyLink = !process.env.STRIPE_SECRET_KEY?.trim() && object.payment_link &&
+        (object.payment_status === "paid" || object.payment_status === "no_payment_required");
+      if (!subscriptionId || (!live?.status && !legacyLink)) {
+        // Stripe retries delivery. Never grant access based on a missing status.
+        return NextResponse.json({ error: "Subscription not verified" }, { status: 503 });
+      }
+      const { error: linkError } = await admin.from("subscriptions").upsert(
         {
           user_id: userId,
           stripe_customer_id: (object.customer as string) ?? null,
           stripe_subscription_id: subscriptionId,
-          status: (live?.status as string) ?? "trialing",
+          status: (live?.status as string) ?? (object.payment_status === "paid" ? "active" : "trialing"),
           ...(live ? { plan: planFrom(live), current_period_end: periodEndOf(live) } : {}),
           updated_at: new Date().toISOString(),
         },
         { onConflict: "user_id" }
       );
 
+      if (linkError) throw new Error("Cannot save the verified subscription");
+      // W5 starts only for a new seven-day trial. No countdown for credit packs,
+      // immediately paid plans, legacy short payment links or returning customers.
+      if (live && ghlConfig() && isFullTrial(live)) {
+        const { data, error } = await admin.auth.admin.getUserById(userId);
+        if (error || !data.user) throw new Error("Could not load trial owner");
+        if (data.user.app_metadata?.oa_trial_synced !== subscriptionId) {
+          const result = await pushSignupToGhl(data.user);
+          if (result && !result.ok) throw new Error("Trial sync pending retry");
+          if (result?.ok) {
+            const { error } = await admin.auth.admin.updateUserById(userId, {
+              app_metadata: { oa_trial_synced: subscriptionId },
+            });
+            if (error) throw new Error("Trial sync marker pending retry");
+          }
+        }
+      }
       console.log(
         `[stripe] linked subscription for user ${userId}${live ? ` (${planFrom(live) ?? "plan unknown"})` : " — plan pending"}`
       );

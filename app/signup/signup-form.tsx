@@ -98,7 +98,7 @@ export function SignUpForm({ cardTrial, social, source }: { cardTrial: boolean; 
       title="Start finding work"
       subtitle={
         cardTrial
-          ? "7 days free. You'll add a card next; cancel before day 8 and you pay nothing."
+          ? "7 days free. Add a card next. Cancel before day 8 to pay nothing."
           : "Free to look. No card until you decide to keep it."
       }
       footer={
@@ -161,6 +161,12 @@ export function SignUpForm({ cardTrial, social, source }: { cardTrial: boolean; 
             </div>
           )}
 
+          {social && (
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              We save your contact details and signup source in GoHighLevel for account support.
+              Your password and card details never go to GoHighLevel.
+            </p>
+          )}
           <Button type="submit" variant="brand" className="w-full" disabled={loading}>
             {loading ? "Creating your account…" : "Create account"}
           </Button>

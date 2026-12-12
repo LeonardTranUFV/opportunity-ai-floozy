@@ -37,8 +37,10 @@ export interface GhlConfig {
 }
 
 export function ghlConfig(env: NodeJS.ProcessEnv = process.env): GhlConfig | null {
-  const token = (env.GHL_API_KEY || "").trim();
-  const locationId = (env.GHL_LOCATION_ID || "").trim();
+  // Never mix credentials across locations when only half a pair is configured.
+  const dedicated = env.OA_GHL_API_KEY || env.OA_GHL_LOCATION_ID;
+  const token = ((dedicated ? env.OA_GHL_API_KEY : env.GHL_API_KEY) || "").trim();
+  const locationId = ((dedicated ? env.OA_GHL_LOCATION_ID : env.GHL_LOCATION_ID) || "").trim();
   if (!token || !locationId) return null;
   const base = (env.GHL_API_BASE || GHL_DEFAULT_BASE).trim().replace(/\/+$/, "");
   return { token, locationId, base };

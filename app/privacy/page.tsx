@@ -8,7 +8,7 @@ export const metadata = {
   alternates: { canonical: "/privacy" },
 }
 
-const LAST_UPDATED = "December 9, 2026"
+const LAST_UPDATED = "December 12, 2026"
 
 export default function PrivacyPage() {
   return (
@@ -94,7 +94,7 @@ export default function PrivacyPage() {
             <li><strong className="text-foreground">Anthropic Claude API</strong> — evaluates collected post text and generates outreach drafts, alongside Gemini.</li>
             <li><strong className="text-foreground">Stripe</strong> — processes subscription payments, including the card you add to start a free trial.</li>
             <li><strong className="text-foreground">Meta (only if you allow it)</strong> — the Meta pixel measures which ads bring visitors to the site. See section 9.</li>
-            <li><strong className="text-foreground">GoHighLevel (optional)</strong> — if you enable CRM dispatch in Settings, qualified lead details are sent to your connected GoHighLevel account.</li>
+            <li><strong className="text-foreground">GoHighLevel</strong> — we use our own account to manage signup and trial support. We share your verified email, name, optional mobile number, signup source, text messaging choice and trial status. Providing a number alone does not opt you into marketing texts. We never send your password or payment card details to GoHighLevel. Separately, if you enable CRM dispatch in Settings, qualified lead details are sent to your connected GoHighLevel account.</li>
           </ul>
           <p className="mt-2">We do not sell your personal information to anyone.</p>
         </section>

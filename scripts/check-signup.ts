@@ -45,6 +45,16 @@ async function checkSignup() {
   assert.ok((await pushToGhl(signupPerson(user), deps)).ok)
   assert.ok(calls.slice(5).every(call => !call.body.dndSettings))
   assert.deepEqual(calls.at(-2)?.body.tags, ["oa-signup"])
+  const { isFullTrial } = await import("../lib/confirmed-trial")
+  const { ghlConfig } = await import("../lib/ghl")
+  const trial = { status: "trialing", trial_start: 100, trial_end: 100 + 7 * 86400 }
+  assert.ok(isFullTrial(trial, 101000))
+  for (const change of [{ status: "active" }, { cancel_at_period_end: true }, { trial_end: 100 + 3 * 86400 }, { trial_end: null }]) {
+    assert.equal(isFullTrial({ ...trial, ...change }, 101000), false)
+  }
+  assert.equal(isFullTrial(trial, 86401000 + 100000), false)
+  assert.equal(ghlConfig({ NODE_ENV: "test", OA_GHL_LOCATION_ID: "oa", GHL_API_KEY: "other" }), null)
+  assert.equal(ghlConfig({ NODE_ENV: "test", OA_GHL_LOCATION_ID: "oa", OA_GHL_API_KEY: "mock" })?.locationId, "oa")
   console.log("Signup checks passed")
 }
 void checkSignup()
