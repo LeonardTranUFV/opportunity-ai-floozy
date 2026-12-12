@@ -17,6 +17,8 @@ import { ConsentGate } from "@/components/consent-gate"
 import { SwitchBanner } from "@/components/account-switcher"
 import { getSwitcher } from "@/lib/account-switch-server"
 import { countOpenGroupRequests } from "@/lib/operator"
+import { after } from "next/server"
+import { pushSignupToGhl } from "@/lib/signup-ghl"
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const supabase = await createClient()
@@ -49,7 +51,14 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     // grants once, keyed off its own transaction record.
     // Not on an operator's visit: looking at an account must not start its
     // free trial's clock.
-    if (!operatorInClientAccount) await ensureTrialCredits(supabase, user.id)
+    const trialStarted = !operatorInClientAccount && (await ensureTrialCredits(supabase, user.id))
+    // The trial starting is the one moment a new account is certain: push it to
+    // GoHighLevel (tag oa-signup) so Leo and Mark can follow up. After the
+    // response, so the page never waits on GHL. Not for operators' own accounts.
+    if (trialStarted && !userIsAdmin) {
+      const newUser = user
+      after(() => pushSignupToGhl(newUser))
+    }
     // And the credits their plan includes, if they are paying. Reconciled here
     // rather than granted by the Stripe webhook, because the webhook is the
     // part that can silently not happen — see ensurePlanCredits.

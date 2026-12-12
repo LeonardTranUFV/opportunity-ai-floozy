@@ -58,6 +58,10 @@ import {
 import { emailHadSubscription, setCancelAtPeriodEnd, createCheckoutSession, readLiveSubscription, stripeApiBase } from "../lib/stripe";
 import { getFreeTrial } from "../lib/free-trial";
 import { TrialEndedError } from "../lib/credits";
+import { slug, tradeTag, sourceTag, pickSource, toE164, isTestEmail, pushToGhl, signupPerson } from "../lib/ghl";
+import { parseWaitlist, waitlistTags, waitlistPerson, leadsPerDay, LEADS_PER_DAY_LINE, CONSENT_EMAIL_TEXT, CONSENT_SMS_TEXT } from "../lib/waitlist";
+import { saveWaitlistSignup, type WaitlistDb } from "../lib/waitlist-store";
+import { planSignupBackfill } from "../lib/ghl-backfill";
 
 let failures = 0;
 let checks = 0;
@@ -1112,6 +1116,143 @@ section("client group requests");
         if (saved.from === undefined) delete process.env.TRIAL_CARD_REQUIRED_FROM;
         else process.env.TRIAL_CARD_REQUIRED_FROM = saved.from;
       }
+    })()
+  );
+}
+
+// ------------------------------------------------ waitlist + GoHighLevel push
+section("lib/ghl + lib/waitlist (the /start funnel)");
+{
+  check("slug keeps a-z 0-9 and dashes", slug("TikTok John_Roofer!!") === "tiktok-john-roofer");
+  check("trade tag", tradeTag("general-contractor") === "oa-trade-general-contractor");
+  check("empty source tag is src-direct", sourceTag("") === "src-direct" && sourceTag(null) === "src-direct");
+  check("?src= wins over utm_source", pickSource({ src: "tiktok-john-roofer", utm_source: "facebook" }) === "tiktok-john-roofer");
+  check("utm_source used when no src", pickSource({ utm_source: "Instagram" }) === "instagram");
+  check("no source at all is direct", pickSource({}) === "direct");
+  check("10-digit number becomes +1", toE164("(604) 555-0123") === "+16045550123");
+  check("11-digit 1-number kept", toE164("1 604 555 0123") === "+16045550123");
+  check("junk phone is empty", toE164("12345") === "");
+  check("+oatest and +oademo are test aliases", isTestEmail("leo+oatest@x.com") && isTestEmail("leo+oademo@x.com") && !isTestEmail("leo@x.com"));
+
+  const good = {
+    name: "  Sam Roof ",
+    trade: "roofing",
+    area: "Burnaby",
+    email: "Sam@Example.com",
+    phone: "604-555-0123",
+    emailConsent: true,
+    smsConsent: "on",
+    src: "tiktok-john-roofer",
+    utm: { utm_source: "tiktok", utm_campaign: "launch", evil: "x" },
+  };
+  const parsed = parseWaitlist(good);
+  check("a full form parses", parsed.ok);
+  if (parsed.ok) {
+    const i = parsed.input;
+    check("email lowercased, name trimmed", i.email === "sam@example.com" && i.name === "Sam Roof");
+    check("only a literal true is consent", i.emailConsent === true && i.smsConsent === false);
+    check("unknown utm keys dropped", !("evil" in i.utm) && i.utm.utm_campaign === "launch");
+    check("tag contract", JSON.stringify(waitlistTags(i)) === JSON.stringify(["oa-waitlist", "oa-trade-roofing", "src-tiktok-john-roofer"]));
+    const p = waitlistPerson(i, new Date("2026-12-10T12:00:00Z"));
+    check("no SMS consent = SMS do-not-disturb", p.smsAllowed === false && p.fields?.oa_sms_consent === "no");
+    check("email consent wording in the note", !!p.note?.includes(CONSENT_EMAIL_TEXT) && !p.note?.includes(CONSENT_SMS_TEXT));
+    check("not a test contact", !p.tags.includes("oa-test"));
+    check("OA TEST name tags oa-test", waitlistPerson({ ...i, name: "OA TEST Leo" }, new Date()).tags.includes("oa-test"));
+  }
+  check("missing trade refused", !parseWaitlist({ ...good, trade: "" }).ok);
+  check("trade not on the list refused", !parseWaitlist({ ...good, trade: "<script>" }).ok);
+  check("bad email refused", !parseWaitlist({ ...good, email: "nope" }).ok);
+  check("short phone refused", !parseWaitlist({ ...good, phone: "555" }).ok);
+  check("SMS wording has STOP and HELP", /STOP/.test(CONSENT_SMS_TEXT) && /HELP/.test(CONSENT_SMS_TEXT));
+  check("leads-per-day line off by default", leadsPerDay({}) === null && leadsPerDay({ START_LEADS_PER_DAY: "0" }) === null);
+  check("leads-per-day line on with a number", leadsPerDay({ START_LEADS_PER_DAY: "5" }) === 5 && LEADS_PER_DAY_LINE(5).includes("Up to 5"));
+  check("signup tags", JSON.stringify(signupPerson({ email: "A@b.co" }).tags) === '["oa-signup"]' && signupPerson({ email: "a+oademo@b.co" }).tags.includes("oa-test"));
+
+  const plan = planSignupBackfill(
+    [
+      { id: "1", email: "a@x.co", email_confirmed_at: "t" },
+      { id: "2", email: "b@x.co", email_confirmed_at: null },
+      { id: "3", email: "c@x.co", email_confirmed_at: "t" },
+      { id: "4", email: "boss@x.co", email_confirmed_at: "t" },
+      { id: "5", email: "leo+oademo@x.co", email_confirmed_at: "t" },
+    ],
+    new Set(["1", "2", "4", "5"]),
+    (_id, email) => email === "boss@x.co"
+  );
+  check(
+    "backfill plan counts",
+    plan.accounts === 5 && plan.noTrial === 1 && plan.unconfirmed === 1 && plan.operators === 1 && plan.send.length === 2 && plan.testAliases === 1
+  );
+
+  // pushToGhl and saveWaitlistSignup against a fake GHL and a fake database.
+  asyncChecks.push(
+    (async () => {
+      const cfg = { token: "t", locationId: "loc1", base: "https://ghl.test" };
+      const fakeGhl = (statuses: number[] = []) => {
+        const calls: { url: string; body: Record<string, unknown> }[] = [];
+        const f = (async (url: string, init: RequestInit) => {
+          calls.push({ url, body: JSON.parse(String(init.body)) });
+          const status = statuses.shift() ?? 200;
+          const isUpsert = url.endsWith("/contacts/upsert");
+          return new Response(JSON.stringify(status < 300 && isUpsert ? { new: true, contact: { id: "c1" } } : { message: "x" }), { status });
+        }) as unknown as typeof fetch;
+        return { calls, f };
+      };
+      const parsedOk = parseWaitlist({ ...good, smsConsent: true });
+      if (!parsedOk.ok) return check("fixture parses", false);
+      const person = waitlistPerson(parsedOk.input, new Date());
+
+      check("not configured sends nothing", (await pushToGhl(person, { config: null })).ok === false);
+
+      const a = fakeGhl();
+      const r = await pushToGhl(person, { config: cfg, fetch: a.f });
+      const up = a.calls[0]?.body ?? {};
+      check("upsert then note", r.ok && a.calls.length === 2 && a.calls[1].url.endsWith("/contacts/c1/notes"));
+      check("upsert carries the location and tags", up.locationId === "loc1" && JSON.stringify(up.tags) === JSON.stringify(waitlistTags(parsedOk.input)));
+      check("upsert carries phone in E.164 and first/last name", up.phone === "+16045550123" && up.firstName === "Sam" && up.lastName === "Roof");
+      const cf = (up.customFields as { key: string; field_value: string }[]) ?? [];
+      check("consent custom fields", cf.some((c) => c.key === "contact.oa_sms_consent" && c.field_value === "yes"));
+      check("SMS consent lifts SMS do-not-disturb", (up.dndSettings as { SMS: { status: string } })?.SMS.status === "inactive");
+
+      const b = fakeGhl([422]);
+      const r2 = await pushToGhl(person, { config: cfg, fetch: b.f });
+      check("a refused extra field retries without extras", r2.ok && b.calls.length === 3 && !("customFields" in b.calls[1].body) && Array.isArray(b.calls[1].body.tags));
+
+      const c = fakeGhl([401]);
+      const r3 = await pushToGhl(person, { config: cfg, fetch: c.f });
+      check("a bad key is refused, no retry, no throw", !r3.ok && r3.reason === "refused" && c.calls.length === 1);
+
+      const boom = (async () => {
+        throw new Error("offline");
+      }) as unknown as typeof fetch;
+      check("network error never throws", (await pushToGhl(person, { config: cfg, fetch: boom })).ok === false);
+
+      const fakeDb = (fail: boolean) => {
+        const writes: { op: string; row: Record<string, unknown> }[] = [];
+        const db = {
+          from: () => ({
+            upsert: (row: Record<string, unknown>) => {
+              writes.push({ op: "upsert", row });
+              return { select: () => ({ single: async () => (fail ? { data: null, error: { message: "relation waitlist_signups does not exist" } } : { data: { id: "row1" }, error: null }) }) };
+            },
+            update: (row: Record<string, unknown>) => {
+              writes.push({ op: "update", row });
+              return { eq: async () => ({ error: null }) };
+            },
+          }),
+        };
+        return { writes, db: db as unknown as WaitlistDb };
+      };
+      const d1 = fakeDb(false);
+      const o1 = await saveWaitlistSignup(parsedOk.input, { db: d1.db, ghlConfig: cfg, fetch: fakeGhl().f });
+      check("saved + pushed, contact id stored", o1.saved && o1.ghl.ok && d1.writes[1]?.row.ghl_contact_id === "c1");
+      check("row stores consent wording", d1.writes[0].row.sms_consent_text === CONSENT_SMS_TEXT && d1.writes[0].row.email_consent_text === CONSENT_EMAIL_TEXT);
+      const d2 = fakeDb(true);
+      const o2 = await saveWaitlistSignup(parsedOk.input, { db: d2.db, ghlConfig: cfg, fetch: fakeGhl().f });
+      check("table missing: GHL still gets them", !o2.saved && o2.ghl.ok);
+      const d3 = fakeDb(false);
+      const o3 = await saveWaitlistSignup(parsedOk.input, { db: d3.db, ghlConfig: null });
+      check("GHL not configured: row saved, error recorded", o3.saved && !o3.ghl.ok && d3.writes[1]?.row.ghl_error === "not-configured");
     })()
   );
 }
