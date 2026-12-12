@@ -10,7 +10,8 @@
  *
  * ── The tag contract (the GHL follow-up workflows depend on these names) ──
  *   oa-waitlist          filled the /start form
- *   oa-signup            created an account in the app
+ *   oa-account           verified an app account
+ *   oa-signup            started a Stripe-confirmed trial
  *   oa-trade-<trade>     roofing, hvac, plumbing ... (see tradeTag)
  *   src-<source>         ?src= or utm_source on the link they came from, else "direct"
  *   oa-test              a test contact; delete it
@@ -102,8 +103,7 @@ export type GhlResult =
 type Fetch = typeof fetch;
 
 /**
- * Upsert one contact, then add the note. Never throws. Error bodies are
- * logged (trimmed), not returned: they name the sub-account's fields.
+ * Upsert one contact, then add the note. Never throws. Log status codes only.
  */
 export async function pushToGhl(
   person: GhlPerson,
@@ -113,9 +113,12 @@ export async function pushToGhl(
   if (!cfg) return { ok: false, reason: "not-configured" };
   const doFetch = deps.fetch ?? fetch;
 
-  const call = async (path: string, body: unknown) => {
+  // Bound the entire synchronous app flow, including optional notes.
+  const app = person.tags.includes("oa-account") || person.tags.includes("oa-signup");
+  const deadline = app ? AbortSignal.timeout(8000) : null;
+  const call = async (path: string, body: unknown, method = "POST") => {
     const res = await doFetch(cfg.base + path, {
-      method: "POST",
+      method,
       headers: {
         Authorization: `Bearer ${cfg.token}`,
         Version: VERSION,
@@ -123,7 +126,7 @@ export async function pushToGhl(
         Accept: "application/json",
       },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(15_000),
+      signal: deadline ?? AbortSignal.timeout(15_000),
     });
     const text = await res.text().catch(() => "");
     let json: Record<string, unknown> | null = null;
@@ -137,15 +140,17 @@ export async function pushToGhl(
 
   const [firstName, ...rest] = (person.name || "").trim().split(/\s+/).filter(Boolean);
   const phone = toE164(person.phone);
+  // Match app users by verified email only. A self-reported phone must
+  // never select another contact. Add tags separately to preserve prior tags.
   const base = {
     locationId: cfg.locationId,
     email: person.email,
-    ...(phone && { phone }),
+    ...(!app && phone && { phone }),
     ...(firstName && { firstName }),
     ...(rest.length && { lastName: rest.join(" ") }),
     ...(person.city && { city: person.city }),
     source: person.source,
-    tags: [...new Set(person.tags)],
+    ...(!app && { tags: [...new Set(person.tags)] }),
   };
   const full = {
     ...base,
@@ -170,17 +175,30 @@ export async function pushToGhl(
     // when a field is missing. The contact and its tags matter most: retry bare.
     const hasExtras = "customFields" in full || "dndSettings" in full;
     if (!up.ok && (up.status === 400 || up.status === 422) && hasExtras) {
-      console.error(`[ghl] upsert with extras refused ${up.status}: ${up.text.slice(0, 200)}`);
-      up = await call("/contacts/upsert", base);
+      console.error(`[ghl] upsert with extras refused ${up.status}`);
+      // Never drop a requested SMS block when custom fields are unavailable.
+      const retry = full.dndSettings?.SMS.status === "active"
+        ? { ...base, dndSettings: full.dndSettings }
+        : base;
+      up = await call("/contacts/upsert", retry);
     }
     if (!up.ok) {
-      console.error(`[ghl] upsert refused ${up.status}: ${up.text.slice(0, 200)}`);
+      console.error(`[ghl] upsert refused ${up.status}`);
       return { ok: false, reason: "refused", status: up.status };
     }
     const contact = (up.json?.contact ?? {}) as { id?: string };
     if (!contact.id) {
       console.error("[ghl] upsert answered without a contact id");
       return { ok: false, reason: "refused", status: up.status };
+    }
+    if (app) {
+      const path = "/contacts/" + encodeURIComponent(contact.id);
+      if (phone) {
+        const updated = await call(path, { phone }, "PUT");
+        if (!updated.ok) return { ok: false, reason: "refused", status: updated.status };
+      }
+      const tagged = await call(path + "/tags", { tags: [...new Set(person.tags)] });
+      if (!tagged.ok) return { ok: false, reason: "refused", status: tagged.status };
     }
     if (person.note) {
       const note = await call(`/contacts/${encodeURIComponent(contact.id)}/notes`, { body: person.note });
@@ -205,6 +223,6 @@ export function signupPerson(user: { email: string; name?: string | null }): Ghl
     name: user.name ?? null,
     tags: ["oa-signup", ...(isTestEmail(user.email) ? ["oa-test"] : [])],
     source: "Opportunity AI app sign-up",
-    note: "Created an Opportunity AI account (7-day free trial started at first sign-in).",
+    note: "Stripe confirmed the Opportunity AI trial.",
   };
 }

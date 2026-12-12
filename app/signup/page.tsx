@@ -1,3 +1,4 @@
+import { signupSource } from "@/lib/signup-details"
 import { cardTrialOn } from "@/lib/card-trial"
 import { SignUpForm } from "./signup-form"
 
@@ -14,6 +15,11 @@ export const metadata = {
   alternates: { canonical: "/signup" },
 }
 
-export default function SignUpPage() {
-  return <SignUpForm cardTrial={cardTrialOn()} />
+export default async function SignUpPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ funnel?: string | string[]; src?: string | string[] }>
+}) {
+  const { funnel, src } = await searchParams
+  return <SignUpForm cardTrial={cardTrialOn()} social={funnel === "start"} source={signupSource(src)} />
 }

@@ -1,20 +1,12 @@
-/**
- * A new account goes into GoHighLevel too, tagged oa-signup.
- *
- * Called from the app layout at the one moment a trial starts: the first
- * authenticated page load, when ensureTrialCredits grants the welcome credits
- * (lib/credits.ts). That is once per account, after the email is confirmed,
- * and it covers password, magic-link and Google sign-ups alike. Run inside
- * `after()`, so the page never waits on GHL.
- *
- * Accounts that existed before this, or whose push failed: scripts/ghl-backfill.ts.
- */
-import { pushToGhl, signupPerson, type GhlResult } from "./ghl";
+import { isTestEmail, pushToGhl, signupPerson, sourceTag, type GhlPerson, type GhlResult } from "./ghl";
+import { SIGNUP_SMS_TEXT, signupPhone, signupSource } from "./signup-details";
 import { createAdminClient } from "./supabase/admin";
 
 export interface SignupUser {
   id: string;
   email?: string | null;
+  email_confirmed_at?: string | null;
+  app_metadata?: Record<string, unknown> | null;
   user_metadata?: Record<string, unknown> | null;
 }
 
@@ -24,11 +16,51 @@ export function signupName(user: SignupUser): string | null {
   return typeof name === "string" ? name.trim().slice(0, 120) : null;
 }
 
+// Only pass users returned by Supabase auth.getUser or admin.getUserById.
+// Metadata supplies form answers only, never identity or permission to undo DND.
+export function accountPerson(user: SignupUser): GhlPerson | null {
+  if (!user.email?.trim() || !user.email_confirmed_at) return null;
+  const email = user.email.trim().toLowerCase();
+  const m = user.user_metadata;
+  const social = m?.oa_funnel === "start";
+  const source = signupSource(m?.oa_source);
+  const phone = social ? signupPhone(m?.oa_phone) : "";
+  const sms = !!phone && m?.oa_sms_consent === true && m.oa_sms_text === SIGNUP_SMS_TEXT;
+  return {
+    email,
+    name: signupName(user),
+    tags: ["oa-account", ...(social ? [sourceTag(source)] : []), ...(isTestEmail(email) ? ["oa-test"] : [])],
+    source: "Opportunity AI app sign-up",
+    ...(social && {
+      phone,
+      fields: { oa_sms_consent: sms ? "yes" : "no" },
+      smsAllowed: sms ? undefined : false,
+    }),
+    note: social
+      ? `Verified Opportunity AI account via ${source}. SMS consent: ${sms ? SIGNUP_SMS_TEXT : "No"}`
+      : "Verified Opportunity AI account.",
+  };
+}
+
+/** Reserved for the successful Stripe trial webhook. */
 export async function pushSignupToGhl(user: SignupUser): Promise<GhlResult | null> {
-  if (!user.email) return null;
-  const result = await pushToGhl(signupPerson({ email: user.email, name: signupName(user) }));
-  if (!result.ok && result.reason !== "not-configured") {
-    console.error(`[ghl] sign-up push failed (${result.reason}); scripts/ghl-backfill.ts will retry`);
+  if (!user.email?.trim() || !user.email_confirmed_at) return null;
+  return pushToGhl(signupPerson({ email: user.email, name: signupName(user) }));
+}
+
+export async function pushAccountToGhl(user: SignupUser): Promise<GhlResult | null> {
+  const person = accountPerson(user);
+  if (!person) return null;
+  const result = await pushToGhl(person);
+  if (result.ok) {
+    try {
+      const { error } = await createAdminClient().auth.admin.updateUserById(user.id, {
+        app_metadata: { oa_account_synced: true },
+      });
+      if (error) console.error("[ghl] account sync marker failed");
+    } catch {
+      console.error("[ghl] account sync marker unavailable");
+    }
   }
   // Link a waitlist row to the account it became. Best effort: 0026 may not
   // be applied yet.
@@ -36,7 +68,7 @@ export async function pushSignupToGhl(user: SignupUser): Promise<GhlResult | nul
     await createAdminClient()
       .from("waitlist_signups")
       .update({ user_id: user.id })
-      .eq("email", user.email.trim().toLowerCase())
+      .eq("email", person.email)
       .is("user_id", null);
   } catch {
     /* not migrated yet */

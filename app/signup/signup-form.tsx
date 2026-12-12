@@ -9,64 +9,52 @@ import { Label } from "@/components/ui/label"
 import { AuthShell } from "@/components/auth/auth-shell"
 import { GoogleButton } from "@/components/auth/google-button"
 
-/**
- * Create an account.
- *
- * The page paid traffic lands on, so it asks for as little as it can: email
- * and a password, nothing about the business. Trade and service area are what
- * the agent actually needs, and those are asked for after someone is in and
- * has seen the product work — asking up front turns a signup into a form.
- *
- * No card on this page either way. With the card trial off, billing is a
- * separate, later decision. With it on, the card comes next, in Stripe
- * Checkout, and the subtitle says so up front rather than surprising them.
- */
-export function SignUpForm({ cardTrial }: { cardTrial: boolean }) {
-  const supabase = createClient()
+import { SIGNUP_SMS_TEXT, signupDestination, signupPhone } from "@/lib/signup-details"
 
+export function SignUpForm({ cardTrial, social, source }: { cardTrial: boolean; social: boolean; source: string }) {
+  const supabase = createClient()
+  const [name, setName] = useState("")
+  const [phone, setPhone] = useState("")
+  const [sms, setSms] = useState(false)
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
   const [loading, setLoading] = useState(false)
   const [sent, setSent] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  /**
-   * Where to land after the confirmation link is clicked.
-   *
-   * /api/checkout sends signed-out visitors here with `?next=/api/checkout…`
-   * so the click that started checkout still ends at checkout. Without this
-   * they confirm their email, land on the dashboard, and the intent to pay is
-   * simply lost.
-   *
-   * Read from `window.location` inside the handler rather than with
-   * `useSearchParams`, which would require a Suspense boundary and opt the
-   * whole route out of static rendering for a value only needed on submit.
-   *
-   * Only same-site paths are honoured. `next` arrives in a URL anyone can
-   * craft, and echoing it into a redirect unchecked turns the signup page into
-   * an open redirect — a link that looks like ours and lands on theirs.
-   */
-  const destination = () => {
-    // With the card trial on, the next step after confirming is picking a
-    // plan and adding the card, which lives on /billing.
-    const fallback = cardTrial ? "/billing" : "/"
-    if (typeof window === "undefined") return fallback
-    const next = new URLSearchParams(window.location.search).get("next")
-    return next && next.startsWith("/") && !next.startsWith("//") ? next : fallback
-  }
-
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (social && !name.trim()) return setError("Please enter your name.")
+    const mobile = signupPhone(phone)
+    if (social && (phone.trim() || sms) && !mobile) {
+      return setError("Enter a valid phone number, including the country code outside Canada or the US.")
+    }
     setLoading(true)
     setError(null)
+    const next = signupDestination(social, cardTrial, new URLSearchParams(window.location.search).get("next"))
+    const metadata = social ? {
+      full_name: name.trim(),
+      oa_funnel: "start",
+      oa_source: source,
+      oa_phone: mobile || null,
+      oa_sms_consent: sms,
+      oa_sms_text: SIGNUP_SMS_TEXT,
+      oa_sms_recorded_at: new Date().toISOString(),
+    } : undefined
 
-    const { error } = await supabase.auth.signUp({
-      email,
+    const { data, error } = await supabase.auth.signUp({
+      email: email.trim(),
       password,
-      options: { emailRedirectTo: `${window.location.origin}${destination()}` },
+      options: {
+        data: metadata,
+        emailRedirectTo: social
+          ? window.location.origin + "/auth/callback?next=" + encodeURIComponent(next)
+          : window.location.origin + next,
+      },
     })
     setLoading(false)
     if (error) setError(error.message)
+    else if (data.session) window.location.assign(next)
     else setSent(true)
   }
 
@@ -123,9 +111,16 @@ export function SignUpForm({ cardTrial }: { cardTrial: boolean }) {
       }
     >
       <div className="flex flex-col gap-6">
-        <GoogleButton label="Continue with Google" next={cardTrial ? "/billing" : "/"} />
+        {!social && <GoogleButton label="Continue with Google" next={cardTrial ? "/billing" : "/"} />}
 
         <form onSubmit={submit} className="flex flex-col gap-4">
+          {social && (
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="name">Name</Label>
+              <Input id="name" autoComplete="name" maxLength={120} value={name}
+                onChange={(e) => setName(e.target.value)} required />
+            </div>
+          )}
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="email">Email</Label>
             <Input
@@ -152,6 +147,19 @@ export function SignUpForm({ cardTrial }: { cardTrial: boolean }) {
             />
             <p className="text-xs text-muted-foreground">At least 8 characters.</p>
           </div>
+
+          {social && (
+            <div className="flex flex-col gap-3">
+              <Label htmlFor="phone">Mobile number (optional)</Label>
+              <Input id="phone" type="tel" autoComplete="tel" maxLength={30} value={phone}
+                onChange={(e) => setPhone(e.target.value)} required={sms} />
+              <label className="flex items-start gap-2 text-xs leading-relaxed text-muted-foreground">
+                <input type="checkbox" className="mt-1 size-4 shrink-0" checked={sms}
+                  onChange={(e) => setSms(e.target.checked)} />
+                {SIGNUP_SMS_TEXT}
+              </label>
+            </div>
+          )}
 
           <Button type="submit" variant="brand" className="w-full" disabled={loading}>
             {loading ? "Creating your account…" : "Create account"}
