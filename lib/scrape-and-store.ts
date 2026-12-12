@@ -1,3 +1,4 @@
+import { pilotLeadRemaining } from "@/lib/pilot-capacity";
 import { createClient } from "@/lib/supabase/server";
 import { scrapeActiveGroups } from "@/lib/scraper";
 import { sessionPlatform } from "@/lib/session-platform";
@@ -59,6 +60,10 @@ export async function scrapeAndStorePosts(
     minAgeMs?: number;
   } = {}
 ): Promise<ScrapeAndStoreResult> {
+  if ((await pilotLeadRemaining(supabase, userId)) === 0) {
+    return { scraped: 0, inserted: 0, brokenPlatforms: [], log: ["Collection paused until lead capacity is available."] };
+  }
+
   /**
    * Platforms collected on the operator's PC are not crawled from the hosted
    * site, even when someone presses a button there.

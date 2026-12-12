@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { type AgentProfile } from "@/lib/ai";
 import { evaluateAgentPosts } from "@/lib/scan-agent";
@@ -104,7 +105,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       rangeDays,
       evaluationDeadline,
       scanPostLimitFor(plan),
-      includeUndated
+      includeUndated,
+      // Only the opportunity insert needs service role. Identity, agent and posts come from the caller session.
+      { paidWriter: createAdminClient }
     );
     return NextResponse.json({
       success: true,

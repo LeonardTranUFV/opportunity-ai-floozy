@@ -29,7 +29,7 @@ import { evaluatePostsForAgent, type AgentProfile, type OpportunityEvaluation, t
 import { AGENT_TEMPLATES, findAgentTemplate } from "@/lib/agent-templates";
 import { areaForCity, choiceCovers, findServiceArea, type AreaChoice } from "@/lib/service-areas";
 import { collectorIds } from "@/lib/floozy-collect";
-import { freeTrialBlocksSpending } from "@/lib/credits";
+import { canReceiveLead } from "@/lib/pilot-capacity";
 
 type Env = Record<string, string | undefined>;
 
@@ -274,7 +274,7 @@ async function loadCandidates(supabase: SupabaseClient, collectors: Set<string>,
     if (!p.trades?.length || areas.length === 0) continue;
     // A trial that ended with nothing bought gets no new leads; they could not
     // draft a reply to them anyway.
-    if (await freeTrialBlocksSpending(supabase, p.user_id)) continue;
+    if (!(await canReceiveLead(supabase, p.user_id))) continue;
     out.push({
       userId: p.user_id,
       trades: p.trades,
@@ -345,6 +345,7 @@ export async function matchAreaPosts(
   const maxBatches = opts.maxBatches ?? 50;
 
   for (let batchNo = 0; batchNo < maxBatches; batchNo++) {
+    if (!candidates.length) break;
     // Classifying a batch and scoring it can take a couple of minutes on a CLI.
     if (deadline - Date.now() < 120_000) {
       result.log.push("Out of time; the rest is first in line next run.");
@@ -424,14 +425,20 @@ export async function matchAreaPosts(
 
     // Score once per trade and area, and only what some client could receive.
     const byKey = new Map<string, typeof requests>();
+    const hasRecipient = (r: (typeof requests)[number]) =>
+      rankCandidates(
+        { trade: r.cls.trade!, areaId: r.areaId, city: r.city, text: r.post.raw_text },
+        candidates, 1, requestersOf(r.post)
+      ).length > 0;
     for (const r of requests) {
-      const asked = requestersOf(r.post);
-      if (!candidates.some((c) => c.trades.includes(r.cls.trade!) && (asked.has(c.userId) || c.areas.some((a) => choiceCovers(a, r.areaId, r.city))))) continue;
       const key = `${r.cls.trade}|${r.areaId}`;
       byKey.set(key, [...(byKey.get(key) ?? []), r]);
     }
 
-    for (const [key, group] of byKey) {
+    for (const [key, requestsForTrade] of byKey) {
+      // A previous trade may have filled the last slot for this client.
+      const group = requestsForTrade.filter(hasRecipient);
+      if (!group.length) continue;
       const [tradeId, areaId] = key.split("|");
       const agent = tradeAgent(tradeId, findServiceArea(areaId)?.name ?? null);
       let evals: OpportunityEvaluation[];
@@ -499,6 +506,11 @@ export async function matchAreaPosts(
             })
             .select("id")
             .single();
+          // Recheck even on a rejected insert: a concurrent direct scan
+          // may have taken the last slot while this batch was scoring.
+          if (!(await canReceiveLead(supabase, client.userId))) {
+            candidates = candidates.filter((c) => c.userId !== client.userId);
+          }
           if (oppErr) {
             result.log.push(`could not deliver to ${client.userId.slice(0, 8)}: ${oppErr.message}`);
             continue;
