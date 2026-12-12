@@ -9,6 +9,8 @@ import { Label } from "@/components/ui/label"
 import { AuthShell } from "@/components/auth/auth-shell"
 import { GoogleButton } from "@/components/auth/google-button"
 
+import { trialOfferCopy } from "./trial-offer"
+
 import { SIGNUP_SMS_TEXT, signupDestination, signupPhone } from "@/lib/signup-details"
 
 export function SignUpForm({ cardTrial, social, source }: { cardTrial: boolean; social: boolean; source: string }) {
@@ -47,9 +49,7 @@ export function SignUpForm({ cardTrial, social, source }: { cardTrial: boolean; 
       password,
       options: {
         data: metadata,
-        emailRedirectTo: social
-          ? window.location.origin + "/auth/callback?next=" + encodeURIComponent(next)
-          : window.location.origin + next,
+        emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(next)}`,
       },
     })
     setLoading(false)
@@ -96,11 +96,7 @@ export function SignUpForm({ cardTrial, social, source }: { cardTrial: boolean; 
   return (
     <AuthShell
       title="Start finding work"
-      subtitle={
-        cardTrial
-          ? "7 days free. Add a card next. Cancel before day 8 to pay nothing."
-          : "Free to look. No card until you decide to keep it."
-      }
+      subtitle={trialOfferCopy}
       footer={
         <p>
           Already have an account?{" "}

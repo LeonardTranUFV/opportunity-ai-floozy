@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label"
 import { Reveal } from "@/components/marketing/reveal"
 import { DepthField } from "@/components/marketing/depth-field"
 import { trackPixel } from "@/lib/pixel"
+import { trialOfferCopy } from "@/app/signup/trial-offer"
 
 /**
  * The free scan.
@@ -292,9 +293,10 @@ export default function ScanPage() {
               <p className="mt-3 text-sm text-muted-foreground">
                 Connect your own account once and we read the groups you&apos;re already in.
               </p>
-              <Button variant="brand" className="mk-lift mt-5" nativeButton={false} render={<Link href="/signup" />}>
-                Create a free account
+              <Button variant="brand" className="mk-lift mt-5" nativeButton={false} render={<Link href="/signup" />} aria-describedby="empty-scan-trial">
+                Start free trial
               </Button>
+              <p id="empty-scan-trial" className="mt-3 text-sm text-muted-foreground">{trialOfferCopy}</p>
             </section>
           ) : null}
 
@@ -344,20 +346,16 @@ export default function ScanPage() {
                     : "Want the links to these?"}
                 </h3>
                 <p className="mt-2 text-sm text-muted-foreground">
-                  We hold the links back on the free scan. Open an account and you get all of
-                  them, a new batch each morning, and a reply drafted in your words — or leave
-                  your email and we&apos;ll send this list over.
+                  Start a trial for access to links, daily matches, and a reply drafted in your words.
+                  You can also leave your email and we&apos;ll send this list over.
                 </p>
 
                 <div className="mt-6 grid gap-6 sm:grid-cols-2">
                   <div className="flex flex-col gap-3">
-                    <p className="text-sm font-semibold">Create a free account</p>
-                    <p className="text-sm text-muted-foreground">
-                      Everything above, plus daily matches and the groups you&apos;re already in.
-                    </p>
-                    <Button variant="brand" className="mk-lift" nativeButton={false} render={<Link href="/signup" />}>
-                      Sign up free
+                    <Button variant="brand" className="mk-lift" nativeButton={false} render={<Link href="/signup" />} aria-describedby="scan-trial">
+                      Start free trial
                     </Button>
+                    <p id="scan-trial" className="text-sm text-muted-foreground">{trialOfferCopy}</p>
                   </div>
 
                   <div className="flex flex-col gap-3 border-t border-border pt-6 sm:border-l sm:border-t-0 sm:pl-6 sm:pt-0">
@@ -376,8 +374,7 @@ export default function ScanPage() {
                           robot, so give it a few hours — and it&apos;ll come from floozy.ca.
                         </p>
                         <p className="mt-2 text-sm text-muted-foreground">
-                          Don&apos;t want to wait? Create a free account and the full list is on screen
-                          straight away.
+                          You can also start a trial to see matching requests in the app.
                         </p>
                       </div>
                     ) : (

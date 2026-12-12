@@ -1,14 +1,14 @@
 import type { Metadata } from "next"
 import Link from "next/link"
 import { ArrowDown, ArrowRight, Crosshair, MapPin, MessageSquareText, Radar } from "lucide-react"
-import { CARD_TRIAL_DAYS, PLAN_PRICES, cardTrialOn } from "@/lib/card-trial"
-import { FREE_TRIAL_DAYS } from "@/lib/free-trial"
+import { CARD_TRIAL_DAYS } from "@/lib/card-trial"
+import { trialOfferCopy } from "@/app/signup/trial-offer"
 import { slug } from "@/lib/ghl"
 import styles from "./start.module.css"
 
 const title = "Find local jobs for your trade"
 const description =
-  "Find homeowners asking for your trade in local community groups, see which requests fit your work, and get a reply you can edit. Try Opportunity AI free for 7 days."
+  "Find homeowners asking for your trade in local community groups, see which requests fit your work, and get a reply you can edit. Eligible new accounts get 7 days free with a card."
 
 export const metadata: Metadata = {
   title,
@@ -45,12 +45,6 @@ export default async function StartPage({
     || slug(Array.isArray(utm_source) ? utm_source[0] : utm_source)
     || "social"
   const signup = `/signup?${new URLSearchParams({ src: source, funnel: "start" })}`
-  const requiresCard = cardTrialOn()
-  const days = requiresCard ? CARD_TRIAL_DAYS : FREE_TRIAL_DAYS
-  const prices = `${PLAN_PRICES.weekly.short} or ${PLAN_PRICES.monthly.short} CAD`
-  const offer = requiresCard
-    ? `Create your account, then add a card at checkout. After ${days} free days, your chosen plan renews automatically at ${prices} until you cancel. Cancel in Billing before day ${days + 1} to avoid a charge.`
-    : `Create an account and try it for ${days} days without a card. Paid plans are ${prices} if you decide to subscribe.`
 
   return (
     <div className={styles.page}>
@@ -73,9 +67,9 @@ export default async function StartPage({
               See who’s asking for a contractor in your area, with a reply ready to make your own.
             </p>
             <Link href={signup} className={styles.primary} aria-describedby="start-offer">
-              Start my {days}-day free trial <ArrowRight size={18} aria-hidden="true" />
+              Start my {CARD_TRIAL_DAYS}-day free trial <ArrowRight size={18} aria-hidden="true" />
             </Link>
-            <p id="start-offer" className={styles.offer}>{offer}</p>
+            <p id="start-offer" className={styles.offer}>{trialOfferCopy}</p>
             <a href="#demos" className={styles.demoLink}>See how it works <ArrowDown size={15} aria-hidden="true" /></a>
           </div>
 
@@ -146,9 +140,9 @@ export default async function StartPage({
         <section className={`${styles.shell} ${styles.close}`} aria-labelledby="trial-title">
           <h2 id="trial-title">Try it in your service area.</h2>
           <Link href={signup} className={styles.primary} aria-describedby="close-offer">
-            Start my {days}-day free trial <ArrowRight size={18} aria-hidden="true" />
+            Start my {CARD_TRIAL_DAYS}-day free trial <ArrowRight size={18} aria-hidden="true" />
           </Link>
-          <p id="close-offer" className={styles.offer}>{offer}</p>
+          <p id="close-offer" className={styles.offer}>{trialOfferCopy}</p>
         </section>
       </main>
 

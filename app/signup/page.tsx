@@ -2,16 +2,12 @@ import { signupSource } from "@/lib/signup-details"
 import { cardTrialOn } from "@/lib/card-trial"
 import { SignUpForm } from "./signup-form"
 
-/**
- * Server wrapper so the promise under the heading matches the deployment:
- * with the card trial switched on (lib/card-trial.ts), "no card until you
- * decide" would no longer be true.
- */
+// Resolve the checkout destination on the server.
 export const dynamic = "force-dynamic"
 
 export const metadata = {
   title: "Create your account",
-  description: "Start a 7-day free trial and see local job leads for your trade.",
+  description: "Eligible new accounts get 7 days free with a card. Then $49/week or $149/month USD, billed automatically. Cancel anytime.",
   alternates: { canonical: "/signup" },
 }
 

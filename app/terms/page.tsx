@@ -114,20 +114,21 @@ export default function TermsPage() {
           <h2 className="mb-2 text-lg font-semibold text-foreground">6. Subscriptions, Billing &amp; Credits</h2>
           <p className="mb-3">
             Paid plans are billed in advance, every week or every month depending on the plan you choose,
-            at the price shown when you subscribe (in Canadian dollars). Each plan includes an allowance of
+            at the price shown when you subscribe. New subscriptions are $49 USD per week or $149 USD per month.
+            One-time credit packs are priced in Canadian dollars (CAD). Each plan includes an allowance of
             usage credits for each billing period, which are consumed by AI-driven actions (scanning posts,
             generating outreach drafts). Unused credits roll over while your subscription remains active.
             If you exhaust your credits, AI-driven actions pause until your next billing period or until
             you add more credits.
           </p>
           <p className="mb-3">
-            <strong className="text-foreground">Free trials and automatic renewal.</strong> A free trial may
-            require a payment card. If it does, your card is not charged during the trial. When the trial
-            ends, your subscription starts automatically and your card is charged the plan price on that
-            day, and then again at the start of every billing period until you cancel. The date of the first
-            charge is shown before you confirm. Cancel at any time before the trial ends, from the Billing
-            page in the app, and you will not be charged. Free trials are limited to one per customer;
-            if you have had a trial or a subscription before, a new subscription is charged when it starts.
+            <strong className="text-foreground">Free trials and automatic renewal.</strong> Eligible new accounts
+            get seven days free after choosing a plan and adding a payment card at checkout. At the end of the
+            trial, we automatically charge your card the price of your chosen plan, then bill it each week or
+            month until you cancel. Checkout shows the date of the first charge before you confirm.
+            Cancel in Billing before the trial ends to avoid the first charge. Free trials are limited to one
+            per customer. If you have had a trial or subscription before, your new subscription is charged
+            when it starts.
           </p>
           <p className="mb-3">
             You may cancel your subscription at any time from the Billing page in the app; cancellation

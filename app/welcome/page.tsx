@@ -2,6 +2,8 @@ import Link from "next/link"
 import { Reveal } from "@/components/marketing/reveal"
 import { CountUp } from "@/components/marketing/count-up"
 import { ArrowRight, MapPin, Radar } from "lucide-react"
+import { PLAN_PRICES } from "@/lib/card-trial"
+import { trialOfferCopy } from "@/app/signup/trial-offer"
 import { Neighbourhood } from "./neighbourhood"
 import s from "./neighbourhood.module.css"
 
@@ -129,8 +131,9 @@ export default function WelcomePage() {
             {(["Weekly", "Monthly"] as const).map((plan, i) =>
               <Link key={plan} href="/pricing" className="group flex items-center justify-between gap-3 border-b border-white/20 py-5 hover:text-[#96f6d4]">
                 <span><strong>{plan}</strong><span className="mt-1 block text-sm text-blue-100">Up to {i ? 5 : 3} email highlights</span></span>
-                <span className="flex items-center gap-2 font-semibold">{i ? "CA$149/mo" : "CA$49/wk"} <ArrowRight size={17}/></span>
+                <span className="flex items-center gap-2 font-semibold">{PLAN_PRICES[i ? "monthly" : "weekly"].short} USD <ArrowRight size={17}/></span>
               </Link>)}
+            <p className="mt-4 text-sm leading-relaxed text-blue-100">{trialOfferCopy}</p>
           </div>
         </div>
       </section>

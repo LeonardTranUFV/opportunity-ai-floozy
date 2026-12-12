@@ -31,7 +31,7 @@ declare global {
  *   scanStarted   — they submitted trade + city on the public scan page.
  *   resultsShown  — real matched posts came back. The moment that sells.
  *   paywallSeen   — they reached the ask.
- *   trialStarted  — card entered, 3-day trial open.
+ *   trialStarted  — card entered, 7-day trial open.
  *   subscribed    — trial converted to paid.
  *   waitlistJoined — filled the /start "grab your spot" form (the ads' link).
  *
