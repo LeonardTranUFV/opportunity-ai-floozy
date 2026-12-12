@@ -19,10 +19,7 @@ import { cardRequiredFor } from "@/lib/card-trial";
  * seven days from their own sign-up date would end the trial for all of them
  * the moment this shipped, so their clock starts at the launch date instead.
  *
- * ── Failure mode ───────────────────────────────────────────────────────────
- *
- * Fails open (trial not ended) on any error, matching lib/entitlement.ts: a
- * billing lookup that breaks must never lock someone out of the product.
+ * A missing grant never entitles an account to a no-card trial.
  */
 
 export const FREE_TRIAL_DAYS = 7;
@@ -53,9 +50,11 @@ export interface FreeTrial {
   cardRequired: boolean;
 }
 
-const NOT_STARTED: FreeTrial = { endsAt: null, daysLeft: null, ended: false, cardRequired: false };
+function cardRequiredTrial(at: Date): FreeTrial {
+  return { endsAt: at, daysLeft: 0, ended: true, cardRequired: true };
+}
 
-export async function getFreeTrial(supabase: SupabaseClient, userId: string): Promise<FreeTrial> {
+export async function getFreeTrial(supabase: SupabaseClient, userId: string, requireVerifiedGrant = false): Promise<FreeTrial> {
   try {
     const { data, error } = await supabase
       .from("credit_transactions")
@@ -66,13 +65,14 @@ export async function getFreeTrial(supabase: SupabaseClient, userId: string): Pr
       .limit(1)
       .maybeSingle();
 
-    if (error || !data?.created_at) return NOT_STARTED;
+    if (error) throw error;
+    if (!data) return cardRequiredTrial(new Date());
 
     const granted = new Date(data.created_at as string);
-    if (Number.isNaN(granted.getTime())) return NOT_STARTED;
+    if (!data.created_at || Number.isNaN(granted.getTime())) throw new Error("Invalid trial grant date");
 
     if (cardRequiredFor(granted)) {
-      return { endsAt: granted, daysLeft: 0, ended: true, cardRequired: true };
+      return cardRequiredTrial(granted);
     }
 
     const start = granted < FREE_TRIAL_LAUNCH ? FREE_TRIAL_LAUNCH : granted;
@@ -84,8 +84,9 @@ export async function getFreeTrial(supabase: SupabaseClient, userId: string): Pr
       ended: msLeft <= 0,
       cardRequired: false,
     };
-  } catch {
-    return NOT_STARTED;
+  } catch (error) {
+    if (requireVerifiedGrant) throw error;
+    return cardRequiredTrial(new Date());
   }
 }
 

@@ -35,7 +35,8 @@ async function call(
   path: string,
   body: URLSearchParams | null,
   deps: StripeDeps = {},
-  idempotencyKey?: string
+  idempotencyKey?: string,
+  apiVersion?: string
 ): Promise<Record<string, unknown> | null> {
   const key = deps.key ?? process.env.STRIPE_SECRET_KEY;
   if (!key) return null;
@@ -44,11 +45,13 @@ async function call(
     const headers: Record<string, string> = { Authorization: `Bearer ${key}` };
     if (body) headers["Content-Type"] = "application/x-www-form-urlencoded";
     if (idempotencyKey) headers["Idempotency-Key"] = idempotencyKey;
+    if (apiVersion) headers["Stripe-Version"] = apiVersion;
     const res = await doFetch(`${stripeApiBase()}${path}`, {
       method,
       headers,
       body: body ? body.toString() : undefined,
       signal: AbortSignal.timeout(10_000),
+      redirect: "error",
     });
     const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
     if (!res.ok) {
@@ -63,26 +66,27 @@ async function call(
   }
 }
 
-/**
- * Has Stripe ever had a subscription for this email? Part of "one trial per
- * customer": a second account on the same address is the cheapest way to a
- * second free week. Answers false when it cannot tell, so a Stripe hiccup
- * never charges someone who was promised a trial.
- */
-export async function emailHadSubscription(email: string, deps: StripeDeps = {}): Promise<boolean> {
-  const customers = await call("GET", `/customers?email=${encodeURIComponent(email)}&limit=10`, null, deps);
-  const list = (customers?.data as Array<{ id?: string }> | undefined) ?? [];
-  for (const customer of list) {
-    if (!customer.id) continue;
-    const subs = await call(
-      "GET",
-      `/subscriptions?customer=${encodeURIComponent(customer.id)}&status=all&limit=1`,
-      null,
-      deps
-    );
-    if (((subs?.data as unknown[] | undefined) ?? []).length > 0) return true;
-  }
-  return false;
+/** A null result means Stripe could not confirm trial eligibility. */
+export async function emailHadSubscription(email: string, deps: StripeDeps = {}): Promise<boolean | null> {
+  const query = new URLSearchParams({ email, limit: "100" });
+  do {
+    const customers = await call("GET", `/customers?${query}`, null, deps);
+    if (!Array.isArray(customers?.data)) return null;
+    for (const customer of customers.data) {
+      if (typeof customer?.id !== "string") return null;
+      query.set("starting_after", customer.id);
+      const subs = await call(
+        "GET",
+        `/subscriptions?customer=${encodeURIComponent(customer.id)}&status=all&limit=1`,
+        null,
+        deps
+      );
+      if (!Array.isArray(subs?.data)) return null;
+      if (subs.data.length > 0) return true;
+    }
+    if (!customers.has_more) return false;
+    if (!customers.data.length) return null;
+  } while (true);
 }
 
 /** Opens a Checkout Session and returns its URL. */
@@ -91,7 +95,7 @@ export async function createCheckoutSession(
   idempotencyKey: string,
   deps: StripeDeps = {}
 ): Promise<string | null> {
-  const session = await call("POST", "/checkout/sessions", params, deps, idempotencyKey);
+  const session = await call("POST", "/checkout/sessions", params, deps, idempotencyKey, "2026-11-18.endive");
   return typeof session?.url === "string" ? session.url : null;
 }
 
