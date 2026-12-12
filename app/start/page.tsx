@@ -1,120 +1,165 @@
+import type { Metadata } from "next"
 import Link from "next/link"
-import { LEADS_PER_DAY_LINE, leadsPerDay } from "@/lib/waitlist"
-import { StartForm } from "./start-form"
+import { ArrowDown, ArrowRight, Crosshair, MapPin, MessageSquareText, Radar } from "lucide-react"
+import { CARD_TRIAL_DAYS, PLAN_PRICES, cardTrialOn } from "@/lib/card-trial"
+import { FREE_TRIAL_DAYS } from "@/lib/free-trial"
+import { slug } from "@/lib/ghl"
+import styles from "./start.module.css"
 
-/**
- * /start: "Your first 7 days are free." The page every ad links to.
- *
- * Copy rules (10 Dec 2026 check, floozy-aios/audits/lanes-2026-12-10/oa-audit.md):
- * - No lead number unless START_LEADS_PER_DAY is set (see lib/waitlist.ts).
- *   New clients get no leads until Floozy collection is connected.
- * - Nothing about cards: the card-trial setting is not decided here.
- * - Brand is "Opportunity AI" only. No platform names.
- * - It is a waitlist: what you get is described as what happens once your
- *   spot opens, and the only promise is the one Leo and Mark keep by hand
- *   (a message within a day).
- *
- * `?src=tiktok-john-roofer` (or utm_source) says which video sent them; the
- * form passes it on and it becomes the GHL tag src-<source>.
- */
-export const dynamic = "force-dynamic"
+const title = "Find local jobs for your trade"
+const description =
+  "Find homeowners asking for your trade in local community groups, see which requests fit your work, and get a reply you can edit. Try Opportunity AI free for 7 days."
 
-export const metadata = {
-  title: "Your first 7 days are free",
-  description:
-    "Grab your spot on Opportunity AI: job requests from local community groups, scored for you, with a reply drafted in your voice. Your first 7 days are free.",
+export const metadata: Metadata = {
+  title,
+  description,
   alternates: { canonical: "/start" },
-  openGraph: {
-    title: "Your first 7 days are free · Opportunity AI",
-    description: "Grab your spot. We set up your trade and area with you, then the first 7 days are on us.",
-    url: "/start",
-  },
+  openGraph: { title, description, url: "/start" },
+  twitter: { card: "summary_large_image", title, description },
 }
 
-const ARCHIVO = "font-[family-name:var(--font-archivo)]"
+const demos = [
+  {
+    file: "find",
+    title: "Find a job worth quoting.",
+    description: "See how Opportunity AI surfaces requests from community groups and shows how well they fit your trade and service area.",
+    label: "Find a local job request",
+    Icon: Crosshair,
+  },
+  {
+    file: "reply",
+    title: "Get a head start on your reply.",
+    description: "Open a request and start with a draft that uses details from the post. Edit it, then send it yourself.",
+    label: "Draft and edit a reply",
+    Icon: MessageSquareText,
+  },
+]
 
-export default function StartPage() {
-  const perDay = leadsPerDay()
-  const points = [
-    "We read the local community groups where homeowners ask for help, so you don't have to scroll.",
-    "Every post gets a score from 0 to 100: is it a real job, in your area, in your trade?",
-    "The good ones come with a reply drafted in your voice. You edit it and send it yourself.",
-    "We set up your trade and service area with you, by hand, before your 7 days start.",
-  ]
+export default async function StartPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ src?: string | string[]; utm_source?: string | string[] }>
+}) {
+  const { src, utm_source } = await searchParams
+  const source = slug(Array.isArray(src) ? src[0] : src)
+    || slug(Array.isArray(utm_source) ? utm_source[0] : utm_source)
+    || "social"
+  const signup = `/signup?${new URLSearchParams({ src: source, funnel: "start" })}`
+  const requiresCard = cardTrialOn()
+  const days = requiresCard ? CARD_TRIAL_DAYS : FREE_TRIAL_DAYS
+  const prices = `${PLAN_PRICES.weekly.short} or ${PLAN_PRICES.monthly.short} CAD`
+  const offer = requiresCard
+    ? `Create your account, then add a card at checkout. After ${days} free days, your chosen plan renews automatically at ${prices} until you cancel. Cancel in Billing before day ${days + 1} to avoid a charge.`
+    : `Create an account and try it for ${days} days without a card. Paid plans are ${prices} if you decide to subscribe.`
 
   return (
-    <main className="min-h-screen overflow-x-hidden bg-background text-foreground">
-      <header className="mx-auto flex max-w-5xl items-center justify-between px-5 py-5 sm:px-6">
-        <Link href="/" className={`${ARCHIVO} text-lg font-bold tracking-tight`}>
+    <div className={styles.page}>
+      <header className={`${styles.shell} ${styles.header}`}>
+        <Link href="/" className={styles.brand}>
+          <span className={styles.brandMark}><Radar size={18} aria-hidden="true" /></span>
           Opportunity AI
         </Link>
-        <Link href="/login" className="text-sm text-muted-foreground hover:text-foreground">
-          Sign in
-        </Link>
+        <nav className={styles.headerLinks} aria-label="Main navigation">
+          <a className={styles.navDemo} href="#demos">Demos</a>
+          <Link href="/login" className={styles.signIn}>Sign in <ArrowRight size={14} aria-hidden="true" /></Link>
+        </nav>
       </header>
 
-      <section className="mx-auto grid max-w-5xl gap-10 px-5 pb-16 pt-4 sm:px-6 md:grid-cols-[1fr_1.05fr] md:gap-14 md:pt-10">
-        <div>
-          <p className="mb-4 text-xs font-semibold uppercase tracking-[0.2em] text-brand">Grab your spot</p>
-          <h1
-            className={`${ARCHIVO} text-4xl font-black leading-[1.02] tracking-tight sm:text-5xl md:text-6xl`}
-            style={{ textWrap: "balance" }}
-          >
-            Your first 7 days are free.
-          </h1>
-          <p className="mt-5 max-w-xl text-lg leading-relaxed text-muted-foreground">
-            Opportunity AI finds the homeowners near you who are already asking for your trade, and
-            helps you answer them first.
-          </p>
-          {/* Phones: the form is below the list, so ad traffic gets a jump to it. */}
-          <a
-            href="#spot"
-            className="mt-6 inline-flex h-12 items-center rounded-full bg-foreground px-7 text-base font-semibold text-background md:hidden"
-          >
-            Grab my spot
-          </a>
-
-          {/* ── LEADS-PER-DAY LINE ─────────────────────────────────────────
-              Hidden until START_LEADS_PER_DAY is set in Vercel (lib/waitlist.ts).
-              Do not hard-code a number here. */}
-          {perDay ? (
-            <p className="mt-5 inline-block rounded-xl bg-brand/10 px-4 py-2.5 text-base font-semibold text-brand">
-              {LEADS_PER_DAY_LINE(perDay)}
+      <main>
+        <section className={`${styles.shell} ${styles.hero}`} aria-labelledby="start-title">
+          <div className={styles.heroCopy}>
+            <h1 id="start-title">Find local jobs.<br /> <span>Reply while<br className={styles.desktopBreak} /> they’re fresh.</span></h1>
+            <p className={styles.intro}>
+              See who’s asking for a contractor in your area, with a reply ready to make your own.
             </p>
-          ) : null}
+            <Link href={signup} className={styles.primary} aria-describedby="start-offer">
+              Start my {days}-day free trial <ArrowRight size={18} aria-hidden="true" />
+            </Link>
+            <p id="start-offer" className={styles.offer}>{offer}</p>
+            <a href="#demos" className={styles.demoLink}>See how it works <ArrowDown size={15} aria-hidden="true" /></a>
+          </div>
 
-          <h2 className="mt-9 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-            What you get when your spot opens
-          </h2>
-          <ul className="mt-4 flex flex-col gap-3.5">
-            {points.map((p) => (
-              <li key={p} className="flex gap-3 text-[15px] leading-relaxed">
-                <span aria-hidden className="mt-2 size-1.5 shrink-0 rounded-full bg-brand" />
-                <span>{p}</span>
-              </li>
-            ))}
-          </ul>
-          <p className="mt-6 text-sm text-muted-foreground">
-            A person sends every message. The app never posts or replies for you.
-          </p>
-        </div>
+          <figure className={styles.stage}>
+            <figcaption className={styles.stageCaption}>
+              <Radar size={17} aria-hidden="true" /> Sample walkthrough
+            </figcaption>
+            <div className={styles.request}>
+              <div className={styles.cardTop}>
+                <span className={styles.cardLabel}><span className={styles.liveDot} /> Job request</span>
+                <span className={styles.match}>96 / 100 match</span>
+              </div>
+              <p className={styles.jobTitle}>Roof leak after last night’s rain</p>
+              <p className={styles.location}><MapPin size={14} aria-hidden="true" /> Surrey, BC <span aria-hidden="true">·</span> Roofing</p>
+              <p className={styles.jobText}>
+                “Water’s coming in above our upstairs window. Anyone know a roofer who can take a look this week?”
+              </p>
+            </div>
+            <div className={styles.draft}>
+              <div className={styles.cardTop}>
+                <span className={styles.cardLabel}><MessageSquareText size={16} aria-hidden="true" /> Drafted reply</span>
+                <span className={styles.editLabel}>Ready to edit</span>
+              </div>
+              <p className={styles.draftText}>
+                Hi! I’m a roofer in Surrey. Could you send a photo of the leak and let me know what part of Surrey you’re in? I can check when I’m free to take a look.
+              </p>
+            </div>
+            <p className={styles.stageNote}>You review and send every reply.</p>
+          </figure>
+        </section>
 
-        <div id="spot" className="scroll-mt-4 md:pt-2">
-          <StartForm />
-        </div>
-      </section>
+        <section id="demos" className={styles.demoSection} aria-labelledby="demo-title">
+          <div className={styles.shell}>
+            <div className={styles.demoHeading}>
+              <h2 id="demo-title">From local post to first reply.</h2>
+              <p>See both steps in the app with sample requests.</p>
+            </div>
+            <div className={styles.demoGrid}>
+              {demos.map(({ file, title, description, label, Icon }) => (
+                <article key={file} className={styles.demoCard}>
+                  <div className={styles.demoCopy}>
+                    <span className={styles.demoIcon}><Icon size={20} aria-hidden="true" /></span>
+                    <div>
+                      <h3>{title}</h3>
+                      <p>{description}</p>
+                    </div>
+                  </div>
+                  <video
+                    className={styles.video}
+                    controls
+                    muted
+                    playsInline
+                    preload="none"
+                    width={1280}
+                    height={720}
+                    poster={`/demos/${file}.jpg`}
+                    aria-label={label}
+                  >
+                    <source src={`/demos/${file}.mp4`} type="video/mp4" />
+                    <a href={`/demos/${file}.mp4`}>{label} (MP4)</a>
+                  </video>
+                </article>
+              ))}
+            </div>
+          </div>
+        </section>
 
-      <footer className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-4 border-t border-border px-5 py-8 text-sm text-muted-foreground sm:px-6">
+        <section className={`${styles.shell} ${styles.close}`} aria-labelledby="trial-title">
+          <h2 id="trial-title">Try it in your service area.</h2>
+          <Link href={signup} className={styles.primary} aria-describedby="close-offer">
+            Start my {days}-day free trial <ArrowRight size={18} aria-hidden="true" />
+          </Link>
+          <p id="close-offer" className={styles.offer}>{offer}</p>
+        </section>
+      </main>
+
+      <footer className={`${styles.shell} ${styles.footer}`}>
         <span>© {new Date().getFullYear()} Opportunity AI</span>
-        <nav className="flex gap-6">
-          <Link href="/terms" className="hover:text-foreground">
-            Terms
-          </Link>
-          <Link href="/privacy" className="hover:text-foreground">
-            Privacy
-          </Link>
+        <nav aria-label="Footer">
+          <Link href="/pricing">Pricing</Link>
+          <Link href="/terms">Terms</Link>
+          <Link href="/privacy">Privacy</Link>
         </nav>
       </footer>
-    </main>
+    </div>
   )
 }
