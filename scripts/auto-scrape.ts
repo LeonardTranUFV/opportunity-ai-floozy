@@ -34,6 +34,7 @@ import { hasStoredSession } from "@/lib/session-store";
 import { isExactPostUrl } from "@/lib/post-url";
 import { localCollectionModes, isCollectedLocally, type LocalPlatforms } from "@/lib/collection-mode";
 import { refreshJoinedGroups, GROUPS_REFRESHED_AT_KEY } from "@/lib/facebook-groups";
+import { pilotLeadRemaining } from "@/lib/pilot-capacity";
 import { evaluateAgentPosts } from "@/lib/scan-agent";
 import type { AgentProfile } from "@/lib/ai";
 import { readyProviders } from "@/lib/ai-provider";
@@ -126,6 +127,7 @@ async function collect(localModes: Map<string, LocalPlatforms>, crawlEveryone: b
   let totalInserted = 0;
 
   for (const [userId, userGroups] of groupsByUser) {
+    if ((await pilotLeadRemaining(supabase, userId)) === 0) continue;
     // Reddit needs no login of its own. Everything else is read through that
     // specific customer's session, which lives in one of two places: a
     // `storageState` blob in `browser_sessions` (usable from any machine, and

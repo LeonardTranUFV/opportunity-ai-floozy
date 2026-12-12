@@ -25,6 +25,7 @@
  * are loaded from a local file by scripts/floozy-groups.ts.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { canReceiveLead } from "@/lib/pilot-capacity";
 import { scrapeGroupsViaApify } from "@/lib/apify-scraper";
 import { storeScrapedPosts } from "@/lib/store-posts";
 import { cleanFacebookGroupUrl } from "@/lib/group-requests";
@@ -207,12 +208,37 @@ export async function collectPublicAreaGroups(
   if (due.length === 0) return { ...result, skipped: "no public area group is due" };
 
   const deadline = Date.now() + opts.budgetMs;
+  // Apify bills for raw posts, not matches. One group can serve multiple
+  // clients, including explicit requesters outside its usual service area.
+  const [profiles, areas, requests] = await Promise.all([
+    supabase.from("company_profiles").select("user_id, trades"),
+    supabase.from("client_service_areas").select("user_id, area_id"),
+    supabase.from("group_requests").select("user_id, group_id").eq("status", "active"),
+  ]);
+  if (profiles.error || areas.error) return { ...result, skipped: "Cannot verify demand for area groups" };
+  const clients = new Set((profiles.data ?? [])
+    .filter((p) => p.trades?.length && !collectors.includes(p.user_id))
+    .map((p) => p.user_id as string));
+  const picks = (areas.data ?? []).filter((a) => clients.has(a.user_id));
+  const hasDemand = async (g: AreaGroupRow) => {
+    const asked = new Set((requests.data ?? []).filter((r) => r.group_id === g.id).map((r) => r.user_id));
+    const users = new Set(picks
+      .filter((a) => !g.area_id || a.area_id === g.area_id || asked.has(a.user_id))
+      .map((a) => a.user_id as string));
+    for (const id of users) {
+      if (!clients.has(id)) continue;
+      if (await canReceiveLead(supabase, id)) return true;
+      clients.delete(id); // No need to query an exhausted client for every group.
+    }
+    return false;
+  };
   for (const g of due) {
     const allowance = apifyAllowance(result.usedToday, s.apifyDailyResults, s.apifyResultsPerGroup);
     if (allowance === 0) {
       result.log.push(`Daily Apify cap reached (${result.usedToday}/${s.apifyDailyResults} results). The rest wait for tomorrow.`);
       break;
     }
+    if (!(await hasDemand(g))) continue;
     const remaining = deadline - Date.now();
     if (remaining < 60_000) {
       result.log.push(`Out of time before "${g.name}". It is first in line next run.`);

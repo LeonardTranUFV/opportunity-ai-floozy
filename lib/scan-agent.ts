@@ -1,6 +1,7 @@
+import { pilotLeadRemaining } from "@/lib/pilot-capacity";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { evaluatePostsForAgent, type AgentProfile, type RawPostInput } from "@/lib/ai";
-import { CREDIT_COSTS, hasCredits, spendCredits, outOfCreditsError } from "@/lib/credits";
+import { InsufficientCreditsError, CREDIT_COSTS, hasCredits, spendCredits, outOfCreditsError } from "@/lib/credits";
 import { filterPostsForAgent, describeFilter } from "@/lib/post-filter";
 import { isExactPostUrl } from "@/lib/post-url";
 
@@ -120,8 +121,12 @@ export async function evaluateAgentPosts(
    * card says "seen" rather than a post date so the difference stays visible
    * all the way to the point of deciding whether to call.
    */
-  includeUndated: boolean = false
+  includeUndated: boolean = false,
+  options: { evaluate?: typeof evaluatePostsForAgent; paidWriter?: () => SupabaseClient } = {}
 ): Promise<EvaluateAgentResult> {
+  const limitMessage = "Lead collection paused. Check your plan limit and available credits.";
+  let capacity = await pilotLeadRemaining(supabase, userId);
+  if (capacity === 0) throw new InsufficientCreditsError(limitMessage);
   const postBudget = Math.max(1, Math.min(1000, Math.floor(maxPosts) || MAX_POSTS_PER_SCAN));
   const cutoffIso = new Date(Date.now() - rangeDays * 24 * 60 * 60 * 1000).toISOString();
 
@@ -355,7 +360,7 @@ export async function evaluateAgentPosts(
   }
 
   // Resolve everything that can be resolved for free before spending anything.
-  // Because credits and free-tier quota are charged per batch of 100, this
+  // Because legacy credits and free-tier quota are charged per batch of 100, this
   // doesn't just shrink each prompt — dropping enough posts removes whole
   // Gemini requests, along with the 6.5s of pacing each one costs.
   const filtered = filterPostsForAgent(agent, unevaluated);
@@ -422,7 +427,8 @@ export async function evaluateAgentPosts(
     // all. Deduction itself happens only after a successful evaluation
     // (below), same "only charge for what actually worked" principle as the
     // rest of this function's error handling.
-    if (!(await hasCredits(supabase, userId, CREDIT_COSTS.scanBatch))) {
+    if (i > 0) capacity = await pilotLeadRemaining(supabase, userId);
+    if (capacity === 0 || (capacity === -1 && !(await hasCredits(supabase, userId, CREDIT_COSTS.scanBatch)))) {
       /**
        * Keep whatever was already found this run — but say so.
        *
@@ -438,6 +444,7 @@ export async function evaluateAgentPosts(
         remaining = toEvaluate.length - i;
         break;
       }
+      if (capacity === 0) throw new InsufficientCreditsError(limitMessage);
       throw await outOfCreditsError(supabase, userId);
     }
 
@@ -452,7 +459,7 @@ export async function evaluateAgentPosts(
 
     let evaluations;
     try {
-      evaluations = await evaluatePostsForAgent(agent, postsForAI);
+      evaluations = await (options.evaluate ?? evaluatePostsForAgent)(agent, postsForAI);
     } catch (error) {
       const message = error instanceof Error ? error.message : "AI evaluation failed";
       throw new Error(
@@ -571,78 +578,60 @@ export async function evaluateAgentPosts(
       }
     });
 
-    if (evaluatedToInsert.length > 0) {
-      const { error } = await supabase
-        .from("evaluated_posts")
-        .upsert(evaluatedToInsert, { onConflict: "agent_id,source_post_id" });
-      if (error) throw new Error(error.message);
-    }
-
-    /**
-     * 23505 is the unique index from migration 0017: this post is already an
-     * opportunity for this agent. With the truncated-lookup bug fixed that
-     * should not happen, but if it ever does, the right outcome is "already
-     * recorded", not a failed scan.
-     *
-     * Swallowing it on the batch was not that. Postgres aborts the whole
-     * statement on one conflicting row, so a single duplicate threw away every
-     * other lead in the batch — while `evaluated_posts` above had already
-     * marked all of those posts scored, so they could never be found again, and
-     * the batch was charged for below regardless. The retry writes the batch one
-     * row at a time and skips only the rows that really are already there.
-     *
-     * Rare by construction: candidates are filtered against `evaluated_posts`
-     * first, so this fires only when two scans of one agent overlap — the
-     * hourly cron against somebody pressing Scan.
-     */
+    // A verdict can cover multiple distinct targets. Leave excess targets
+    // unmarked for a later scan. SQL rechecks capacity atomically on insert.
+    const deferred = capacity < 0 ? [] : opportunitiesToInsert.splice(capacity);
+    const pending = new Set(deferred.map((row) => row.source_post_id));
+    const resolved = evaluatedToInsert.filter((row) => !pending.has(row.source_post_id));
     let saved = opportunitiesToInsert.length;
     if (opportunitiesToInsert.length > 0) {
-      const { error } = await supabase.from("opportunities").insert(opportunitiesToInsert);
+      const writer = capacity > 0 && options.paidWriter ? options.paidWriter() : supabase;
+      const { error } = await writer.from("opportunities").insert(opportunitiesToInsert);
+      // A duplicate rolls back the entire statement. Retry distinct rows individually.
       if (error?.code === "23505") {
         saved = 0;
         for (const row of opportunitiesToInsert) {
-          const single = await supabase.from("opportunities").insert(row);
+          const single = await writer.from("opportunities").insert(row);
           if (!single.error) saved++;
           else if (single.error.code !== "23505") throw new Error(single.error.message);
         }
       } else if (error) {
+        if (/pilot_lead_limit|insufficient_credits/.test(error.message)) throw new InsufficientCreditsError(limitMessage);
         throw new Error(error.message);
       }
     }
 
-    /**
-     * Charged here, after both writes, not straight after the Gemini call.
-     *
-     * The AI call is already paid for by then either way — but the customer's
-     * side of it is what they can see, and charging before the writes left two
-     * ways to take money for nothing. If the evaluated_posts upsert failed the
-     * run threw with the batch already charged, and because those posts were
-     * never marked evaluated the next scan re-sent the same ones and charged
-     * again — the same work billed twice. If the opportunities insert failed,
-     * the batch was charged and its leads were lost, with the posts marked
-     * evaluated so they would never be retried.
-     *
-     * Charging last inverts both: a failed write now costs the run, not the
-     * customer. If this deduction is itself what fails, the work is saved and
-     * not billed — under-charging, which is the direction to fail in.
-     */
-    await spendCredits(supabase, userId, CREDIT_COSTS.scanBatch, "scan_batch", {
-      agent_id: agent.id,
-      batch_size: batch.length,
-      opportunities_saved: saved,
-    });
+    if (resolved.length) {
+      const { error } = await supabase.from("evaluated_posts").upsert(resolved, { onConflict: "agent_id,source_post_id" });
+      if (error) throw new Error(error.message);
+    }
+    // Paid opportunities were already charged on insert.
+    if (capacity === -1) {
+      await spendCredits(supabase, userId, CREDIT_COSTS.scanBatch, "scan_batch", {
+        agent_id: agent.id,
+        batch_size: batch.length,
+        opportunities_saved: saved,
+      });
+    }
 
     // Count what was actually resolved, not the batch size — this includes the
     // duplicate posts that rode along on a verdict, and excludes any slot the
     // model failed to answer for.
-    totalEvaluated += evaluatedToInsert.length;
+    totalEvaluated += resolved.length;
     totalOpportunities += saved;
+    if (capacity > 0 && (saved >= capacity || pending.size)) {
+      remaining = pending.size + toEvaluate.length - i - batch.length;
+      capacity = 0;
+      outOfCredits = true;
+      break;
+    }
     slowestBatchMs = Math.max(slowestBatchMs, Date.now() - batchStartedAt);
   }
 
   // Said plainly, because "scanned 200" with 400 still waiting looks like the
   // scan decided those 400 weren't worth reading.
   const timeNote =
+    capacity === 0 && remaining > 0 ? limitMessage :
     remaining > 0
       ? outOfCredits
         ? `Out of credits with ${remaining} post${remaining === 1 ? "" : "s"} still to check — top up, then scan again to carry on from here.`
